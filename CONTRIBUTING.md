@@ -27,9 +27,17 @@ npm run check
 | `plugin-kit check` | conformance T0 and T1, the doc file set, the forbidden patterns and no bundled kit |
 | `plugin-kit docs --check` | every generated doc section matches the manifest |
 
-CI runs the same steps in one job named `ci`. `dist/index.js` is committed: `npm run bundle` rebuilds it, and CI runs
-`npm run bundle && git diff --exit-code dist/` to fail when the committed bundle is stale. To run `npm run test:pack` or
-the host skills test on its own, run `npm run bundle` first, because both read `dist/`.
+Build the docs site as CI does:
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
+.venv/bin/mkdocs build --strict
+```
+
+CI runs the code gate in the `ci` job and builds the site in the `docs` job, which `ci` needs. `dist/index.js` is
+committed: `npm run bundle` rebuilds it, and CI runs `npm run bundle && git diff --exit-code dist/` to fail when the
+committed bundle is stale. To run `npm run test:pack` or the host skills test on its own, run `npm run bundle` first,
+because both read `dist/`.
 
 ## The contract pin
 

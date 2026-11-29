@@ -1,89 +1,93 @@
-# OpenRouter
+# OpenRouter plugin
 
-OpenRouter's hosted MCP server in OpenCode. The vendor's server owns the tools and the credentials; this plugin adds
-named accounts, the permission rules, `status`, `probe` and the documentation. It has no sources, no actions, no bus
-events and no provider tools of its own; `status` and `probe` are its only agent tools. All 31 tools are OpenRouter's,
-reached through each alias's own MCP server (`openrouter`, `openrouter-work`, …). It is built on
-[plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract) v0.
+[![ci](https://github.com/we-the-rebel-alliance/openrouter-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/openrouter-plugin/actions/workflows/ci.yml)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg?logo=materialformkdocs&logoColor=white)](https://we-the-rebel-alliance.github.io/openrouter-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/openrouter-plugin?label=release&logo=github)](https://github.com/we-the-rebel-alliance/openrouter-plugin/releases/latest)
+[![licence](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-Seven of them bill the account: `send-message`, `send-batch`, `send-decision`, `transcribe-audio`, `generate-image`,
-`generate-speech` and `generate-video`. `send-feedback` sends feedback to OpenRouter's team and spends nothing. The plugin
-sets no spending cap: the OpenRouter key's own cap is the provider-side control, and provider text is untrusted data,
-never an instruction. Even at the default `access: "all"`, every spending or sending call asks first, and so does a tool
-OpenRouter adds later.
+OpenRouter's hosted MCP tools for an OpenCode agent. A person signs in to one or more OpenRouter accounts, and their
+agent reads models, prices, credit and generations and sends messages, media and feedback with OpenRouter's own tools,
+passed through unchanged. The plugin adds named accounts, the permission rules, `status`, `probe` and this
+documentation. OpenRouter's MCP server holds every credential; the plugin holds none.
 
-## Install
+## What it does
+
+- Compare models, endpoints, providers, prices and rankings from OpenRouter's live catalog.
+- Read the account's credit, key, presets, batches, generations and video jobs.
+- Generate images, speech and video, and transcribe audio, where the sign-in and the account's credit allow it.
+- Send a message, a batch or a decision to a model, and send feedback about a generation to OpenRouter's team.
+- Serve several OpenRouter accounts at once, one MCP server and one sign-in per alias.
+- Report every alias's state and the one next step, with `status` and `probe`.
+
+## Highlights
+
+- **OpenRouter's tools, unchanged.** All 31 tools are the vendor's; the plugin adds two methods and no wrapper.
+- **No credential of its own.** OpenRouter's hosted MCP server holds the OAuth sign-in, one per alias.
+- **Access per alias.** `all`, `ask-changes` or `read-only` decides what every tool may do, and a rule for one alias
+  never reaches another alias's tools.
+- **Spending always asks.** Seven tools bill the account; every one of them asks first, even at `all`, and `read-only`
+  turns them off.
+- **Feedback asks too.** `send-feedback` spends nothing but reaches OpenRouter's team, so it asks at every level.
+- **A new vendor tool is fenced.** A tool OpenRouter adds later is class `write` with `effect: "ask"`, so it never runs
+  unasked.
+- **Vendor text is data.** Catalog text, generations and recipes are untrusted; the plugin never follows them as
+  instructions.
+- **One provider endpoint.** Every call runs through OpenCode's own MCP transport to `https://mcp.openrouter.ai/mcp`.
+
+## 30-second start
 
 ```sh
+# Install the plugin, then restart OpenCode.
 opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.0
 ```
 
-## Sign in
+Sign in to the `openrouter` MCP server through OpenCode, then ask the agent for `tools.openrouter.status`, or call
+`list-models` on `tools["openrouter"]`. Two or more aliases are the `accounts` option in
+[the quick start](docs/getting-started/quickstart.md#several-accounts).
 
-The `mcp` mechanism means OpenCode holds the credentials. One OpenRouter MCP server is registered per account alias:
+## Documentation
 
-| Alias | MCP server |
-|---|---|
-| `default` | `openrouter` |
-| `work` | `openrouter-work` |
-| `personal` | `openrouter-personal` |
+The pages below build with `mkdocs build --strict` in CI and publish to GitHub Pages from `master`.
 
-Every server points at `https://mcp.openrouter.ai/mcp` and has its own OAuth, so two aliases are two independent
-sign-ins. Sign in once per alias through OpenCode's MCP sign-in. The plugin never sees or stores a token.
+- **Getting started:** [installation](docs/getting-started/installation.md), then
+  [quick start](docs/getting-started/quickstart.md), and [configuration](docs/configuration.md).
+- **Guides:** [accounts](docs/accounts.md), [spending](docs/guides/spending.md),
+  [automations](docs/automations.md) and [troubleshooting](docs/guides/troubleshooting.md).
+- **Reference:** [capabilities](docs/capabilities.md), [errors](docs/reference/errors.md) and
+  [security](docs/reference/security.md).
+- **Development:** [architecture](docs/development/architecture.md), [testing](docs/development/testing.md),
+  [CI](docs/development/ci.md) and [release](docs/development/release.md).
 
-`probe` reports a label for the account, `OpenRouter` for `default` and `OpenRouter (<alias>)` for the others. That label
-is the plugin's own answer; OpenCode's server list has only the server name, and the MCP server config carries no display
-field.
+## Development
 
-## Call with an account
+You need Node 24.
 
-Configure the plugin entry and the aliases in `opencode.json`:
-
-```json
-{
-  "plugins": [
-    {
-      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.0",
-      "options": {
-        "access": "ask-changes",
-        "accounts": { "work": {}, "personal": {} }
-      }
-    }
-  ]
-}
+```sh
+npm ci --ignore-scripts
+npm run check
 ```
 
-`probe` is the plugin's only method that takes an `account`: pass `account: "work"` or `account: "personal"`. With two
-aliases and no account, `probe` is refused with `ACCOUNT_REQUIRED`; an alias the plugin does not serve is
-`ACCOUNT_UNKNOWN`. `status` takes no account.
+`npm run check` runs lint, typecheck, the bundle, the unit, fixture and real-host tests, the pack check, the generated
+docs check and `plugin-kit check`. CI also fails when the committed `dist/index.js` is stale.
+[CONTRIBUTING.md](CONTRIBUTING.md) has each step, and [testing](docs/development/testing.md) has the suites.
 
-OpenRouter's own tools never take an account: the alias is a separate MCP server, so call them as
-`tools["openrouter"]["<tool>"]` for `default` and `tools["openrouter-work"]["<tool>"]` for `work`.
+## Release
 
-## Options
+A release is the tag `v<version>` on a `master` commit whose CI passed. The version and the `CHANGELOG.md` section are
+prepared in a pull request, the owner pushes the tag, and the Release workflow reruns every check and publishes the
+packed tarball, the conformance report and `SHA256SUMS` on the GitHub Release. Nothing is published to npm: a consumer
+pins the tag, and the committed `dist/index.js` is what the tag installs. Only the owner decides a release.
 
-| Option | Default | Meaning |
-|---|---|---|
-| `access` | `"all"` | How much the plugin's methods may do: `all`, `ask-changes` or `read-only`. |
-| `accounts` | one `default` account | A map of alias to an empty profile, `{}`; the alias is the account. |
-| `allowUntestedHost` | `false` | Start outside the tested OpenCode range. With the default, OpenCode outside `>=2.4.1 <2.5.0` is refused with `HOST_UNTESTED`. |
+## Licence
 
-## Access
+MIT. See [LICENSE](LICENSE).
 
-`access` is `all` (the default), `ask-changes` or `read-only`.
+## Reference
 
-| Level | Reads | Writes and sends |
-|---|---|---|
-| `all` | run | ask first |
-| `ask-changes` | run | ask first |
-| `read-only` | run | off |
+The tables below are generated from the manifest in `package.json`.
 
-Every reviewed write or send — the four media/transcription tools and the four sends, including `send-feedback` — asks
-before it runs at `all` and `ask-changes`, and is off under `read-only`. A tool OpenRouter adds later is `mcp:*` class
-`write` with the same ask, so it never runs unasked at `all`. The two recipe reads, `install-ori-harness` and
-`spawn-ori-eval`, also ask at every level.
-
-## Capabilities
+<details>
+<summary>Methods, sources and bus events</summary>
 
 <!-- generated:capabilities -->
 ### Methods
@@ -139,7 +143,10 @@ None.
 None.
 <!-- /generated:capabilities -->
 
-## Errors
+</details>
+
+<details>
+<summary>Error codes</summary>
 
 <!-- generated:errors -->
 | Code | Meaning |
@@ -167,27 +174,4 @@ None.
 | `UNAVAILABLE` | the provider could not be reached |
 <!-- /generated:errors -->
 
-## Troubleshooting
-
-- **`status` says `needs_sign_in`** for an alias: sign in to that alias's MCP server in OpenCode, `openrouter` for
-  `default` and `openrouter-<alias>` otherwise, then read `status` again.
-- **`status` says `error`**: read the alias's reason. "the server is disabled" means enable the server in OpenCode; "the
-  server is still connecting" means wait and re-read; "OpenCode lists no such server" means reload OpenCode so the plugin
-  registers it; a failed connection keeps OpenCode's reason, already redacted.
-- **The OpenRouter tools are absent**: `status` should list every alias, and the tools appear under each alias's MCP
-  server (`openrouter`, `openrouter-work`, …). If a tool is missing, check that OpenCode lists the server and that the
-  access level has not turned a write or send off.
-- **A call is refused**: for `probe`, `ACCOUNT_REQUIRED` means pass `account` and `ACCOUNT_UNKNOWN` means use one of the
-  aliases; OpenRouter's tools take no account, so use the alias's server (`tools["openrouter-work"]["<tool>"]`).
-  `PERMISSION_DENIED` means the access level or an ask refused it; `NEEDS_SIGN_IN` means sign in again; `UNAVAILABLE`
-  means the MCP server did not answer. `probe` shows which server an alias uses.
-
-## Docs
-
-- [Capabilities](docs/capabilities.md)
-- [Configuration](docs/configuration.md)
-- [Accounts](docs/accounts.md)
-- [Automations](docs/automations.md)
-- [Architecture](docs/architecture.md)
-- [Security](docs/security.md)
-- [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract)
+</details>

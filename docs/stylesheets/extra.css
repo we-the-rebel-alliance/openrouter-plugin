@@ -1,0 +1,32 @@
+/* The site's colours, from the theme's deep purple and amber. */
+:root {
+  --md-primary-fg-color: #7c3aed;
+  --md-accent-fg-color: #f59e0b;
+}
+
+/* Larger headings, as the references have them. */
+.md-typeset h1 {
+  font-weight: 700;
+}
+
+/* Tables read as one block: a border round the whole, a tinted head. */
+.md-typeset table:not([class]) {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.md-typeset table:not([class]) th {
+  background-color: var(--md-default-fg-color--lightest);
+}
+
+/* A Mermaid diagram keeps the width of the page and scrolls rather than shrink. */
+.md-typeset .mermaid {
+  font-size: 0.9rem;
+  overflow-x: auto;
+}
+
+.md-typeset .mermaid svg {
+  width: 100%;
+  height: auto;
+}

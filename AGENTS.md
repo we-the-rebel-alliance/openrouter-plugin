@@ -31,6 +31,7 @@ tools of its own; `status` and `probe` are the plugin's only agent tools.
 | `npm run bundle` | rebuilds `dist/index.js` with esbuild; the result is committed |
 | `npx plugin-kit check` | the conformance gate: T0, T1, docs, forbidden patterns, no bundled kit |
 | `npm run docs` | regenerates the generated doc sections from the manifest |
+| `python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt && .venv/bin/mkdocs build --strict` | builds the docs site as CI does |
 | `npm run fixtures` | rewrites the synthetic two-alias conformance fixture |
 | `npm run test:pack` | packs the tarball, installs it beside `@opencode/plugin` 2.4.1 and imports `./server`; run `npm run bundle` first |
 | `npx plugin-kit release <version>` | cuts a local release tag; CI publishes it |
@@ -48,11 +49,12 @@ src/handlers/             one file per method the plugin owns: status and probe
 src/provider/mcp.ts       the endpoint, the per-alias server config and the live ctx.mcp.list() mapping
 src/manifest.ts           reads package.json capabilities and checks it with the contract
 src/skills.ts             parses SKILL.md front matter as YAML; setup registers them with registerSkills
-test/unit/                manifest, accounts, provider mapping and probe
+test/unit/                manifest, accounts, provider mapping, probe, status and the repository style
 test/fixture/             replays fixtures/conformance.json through the handlers
 test/pack/                the packed tarball and its ./server entry
 skills/                   openrouter, openrouter-evaluate, openrouter-images, openrouter-troubleshoot
-docs/                     capabilities, configuration, accounts, automations, architecture, security
+mkdocs.yml                the Material theme and the nav for the docs site
+docs/                     index, getting started, guides, reference and development; the generated pages stay at docs/
 fixtures/conformance.json the recorded conformance evidence the kit replays
 scripts/build.mjs         bundles dist/index.js with esbuild; run it as `npm run bundle`
 scripts/record-fixture.mjs rewrites the synthetic fixture

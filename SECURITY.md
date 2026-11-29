@@ -10,4 +10,4 @@ with a credential, a token or a person's data in it.
 Nothing. OpenRouter's hosted MCP server holds the credentials, and OpenCode owns sign-in. The plugin stores no token,
 reads no credential, and sends nothing to OpenRouter itself: the MCP client in OpenCode makes every tool call.
 
-See [docs/security.md](docs/security.md) for the data flow, the spend classes and the redaction.
+See [docs/reference/security.md](docs/reference/security.md) for the data flow, the spend classes and the redaction.

@@ -23,11 +23,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  docs:
+    name: docs
+    runs-on: boxd-public
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the documentation dependencies
+        run: python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
+      - name: Build the site
+        run: .venv/bin/mkdocs build --strict
+
   ci:
     name: ci
+    needs: docs
+    # This job is the one required check, so it runs even when docs failed: the verdict is red, not absent.
+    if: ${{ !cancelled() }}
     runs-on: boxd-public
     timeout-minutes: 30
     steps:
+      - name: The docs job passed
+        run: test "${{ needs.docs.result }}" = "success"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

@@ -15,7 +15,10 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const read = (path: string) => readFileSync(join(root, path), "utf8")
 
 /** The README's sections, in the standard's order. */
-const SECTIONS = ["What it does", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"] as const
+const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"] as const
+
+/** The five lines the README's contract holds, and the docs page repeats in full. */
+const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"] as const
 
 /** The standard's legacy words, and what each one is. */
 const LEGACY: readonly (readonly [RegExp, string])[] = [
@@ -88,6 +91,23 @@ test("the README has the standard's sections, in the standard's order", () => {
     return at
   })
   assert.deepEqual(positions, [...positions].sort((a, b) => a - b), "the README's sections are in the standard's order")
+})
+
+test("the README's contract has its five lines, each saying something", () => {
+  const contract = /^##\s+Contract\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/mu.exec(prose(read("README.md")))?.[1] ?? ""
+  for (const label of CONTRACT) {
+    const line = new RegExp(`^\\s*[-*]\\s+\\*\\*${label}:\\*\\*(.*)$`, "mu").exec(contract)
+    assert.ok(line, `the contract has no \`**${label}:**\` line`)
+    assert.ok(line[1]?.trim(), `the contract's \`**${label}:**\` line says nothing`)
+  }
+})
+
+test("the docs site states the contract in full, under Reference", () => {
+  const page = read("docs/reference/contract.md")
+  for (const label of CONTRACT) assert.match(page, new RegExp(`^## ${label}$`, "mu"), `the contract page has no ${label} section`)
+  const config = read("mkdocs.yml")
+  const reference = config.slice(config.indexOf("\n  - Reference:"), config.indexOf("\n  - Development:"))
+  assert.match(reference, /- Contract: reference\/contract\.md/u, "the contract page is not under Reference")
 })
 
 test("the README says nothing that happened", () => {

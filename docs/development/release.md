@@ -27,7 +27,8 @@ and creates the GitHub Release. The release carries:
 
 - the npm tarball;
 - `conformance.json`, from `plugin-kit check --json`;
-- `SHA256SUMS`, for the tarball and the conformance report.
+- `SHA256SUMS`, for the tarball and the conformance report, each named by its bare file name, so
+  `sha256sum -c SHA256SUMS` passes in the folder a person downloads.
 
 Nothing is published to npm. A consumer pins the tag,
 `github:we-the-rebel-alliance/openrouter-plugin#vX.Y.Z`, and the committed `dist/index.js` is what the tag installs.

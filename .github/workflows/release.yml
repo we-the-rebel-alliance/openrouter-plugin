@@ -4,6 +4,9 @@ name: Release
 # published to npm: a consumer pins the tag, github:we-the-rebel-alliance/openrouter-plugin#v<version>, and the
 # committed dist/index.js is what npm installs. Only the owner decides a release; an agent never pushes a tag on its
 # own.
+#
+# SHA256SUMS names each file by its bare name, so a person who downloads the Release can run
+# `sha256sum -c SHA256SUMS` in the download folder.
 
 on:
   push:
@@ -49,7 +52,9 @@ jobs:
           mkdir -p release
           npx plugin-kit check --json > release/conformance.json
           npm pack --pack-destination release
-          sha256sum release/*.tgz release/conformance.json > release/SHA256SUMS
+          (cd release && sha256sum ./*.tgz ./conformance.json > SHA256SUMS)
+      - name: Check the files against SHA256SUMS
+        run: (cd release && sha256sum -c SHA256SUMS)
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

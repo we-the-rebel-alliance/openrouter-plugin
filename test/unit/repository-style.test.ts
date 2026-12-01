@@ -145,8 +145,16 @@ test("the README says nothing that happened", () => {
   for (const [pattern, what] of HISTORY) assert.doesNotMatch(text, pattern, `the README names ${what}`)
 })
 
-test("the README names the released tag a consumer pins", () => {
-  assert.match(read("README.md"), /github:we-the-rebel-alliance\/openrouter-plugin#v\d+\.\d+\.\d+/u)
+test("every install line pins the tag of the package's own version", () => {
+  // The README and the docs install the plugin from a tag of the release being prepared, so a version bump that misses
+  // one of them would publish an install line pointing at an older release. Read the package's version here, not the
+  // manifest's, so the style holds without the plugin's own sources.
+  const { version } = JSON.parse(read("package.json")) as { readonly version: string }
+  const pins = ["README.md", ...docsPages()].flatMap((path) =>
+    [...read(path).matchAll(/openrouter-plugin#v(\d+\.\d+\.\d+)/gu)].map((match) => ({ path, pin: match[1] ?? "" })),
+  )
+  assert.ok(pins.length > 0, "no page pins the released tag a consumer installs")
+  for (const { path, pin } of pins) assert.equal(pin, version, `${path} pins v${pin}, but the package is ${version}`)
 })
 
 test("every relative link in the README and the docs resolves", () => {

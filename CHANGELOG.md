@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.2 (2026-12-01)
+
+- `cross-spawn` resolves to 7.1.2 or later in the lockfile, past GHSA-ghv9-86vm-4v8m.
+- The plugin adopts `plugin-contract` v0.1.1 and its account events: a status answer that changes an account writes one
+  `account.signed_in` or `account.signed_out` event, and a repeated state writes none.
+- `SHA256SUMS` in the GitHub Release names each file by its bare name, so `sha256sum -c SHA256SUMS` passes in the folder
+  a person downloads.
+
 ## 0.0.1 (2026-12-01)
 
 - The README is rewritten to the repository style: what the plugin does, its highlights, a 30-second start and the way

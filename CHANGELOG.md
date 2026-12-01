@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.1 (2026-12-01)
+
+- The README is rewritten to the repository style: what the plugin does, its highlights, a 30-second start and the way
+  into the docs site.
+- The README and its reference page state the repository's contract: what the plugin is for and not for, what it
+  publishes, consumes and is run by.
+
 ## 0.0.0 (2026-11-25)
 
 - The plugin is rebuilt on plugin-contract v0: `Plugin.define`, `assertHost`, one `register` call and the `mcp` account

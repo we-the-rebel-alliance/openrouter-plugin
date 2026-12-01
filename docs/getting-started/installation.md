@@ -12,7 +12,7 @@
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.0
+opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.1
 ```
 
 Restart OpenCode so the plugin's setup runs. It registers one MCP server named `openrouter` for the default account.
@@ -26,7 +26,7 @@ An `opencode.json` entry does the same, and is where named accounts are added:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.0",
+      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.1",
       "options": {
         "access": "ask-changes"
       }

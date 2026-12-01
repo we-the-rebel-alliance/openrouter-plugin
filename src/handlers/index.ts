@@ -5,7 +5,7 @@
  * `mcp:<tool>` row for its class and access rule. A handler says what one method looks like and does the work; the
  * contract's `register` adds the account selector, the doors, the permission assertions and the answer checks.
  */
-import type { AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { createAccountTelemetry, type AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import { probeHandler } from "./probe.ts"
@@ -28,10 +28,11 @@ export interface HandlerRuntime {
   readonly provider: Provider
 }
 
-/** Every method's handler. */
+/** Every method's handler. The account recorder is built once here, so a state that repeats writes no event. */
 export function handlersFor(runtime: HandlerRuntime): HandlerTable {
+  const accountEvents = createAccountTelemetry(runtime.manifest, { version: runtime.version })
   return {
-    status: statusHandler(runtime),
+    status: statusHandler(runtime, accountEvents),
     probe: probeHandler(runtime),
   }
 }

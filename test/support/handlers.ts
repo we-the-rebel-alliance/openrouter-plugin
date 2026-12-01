@@ -53,7 +53,7 @@ export interface CallOptions {
 }
 
 /** The call context a handler sees, as `register` builds it. The bus is register-owned and unused by these handlers. */
-function callFor(account: string, options: CallOptions = {}): MethodCall {
+export function callFor(account: string, options: CallOptions = {}): MethodCall {
   const bus: Bus = { name: manifest.plugin.name, emit: async () => ({ ok: true }) }
   return {
     sessionID: "ses_test",

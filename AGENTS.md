@@ -49,7 +49,7 @@ src/handlers/             one file per method the plugin owns: status and probe
 src/provider/mcp.ts       the endpoint, the per-alias server config and the live ctx.mcp.list() mapping
 src/manifest.ts           reads package.json capabilities and checks it with the contract
 src/skills.ts             parses SKILL.md front matter as YAML; setup registers them with registerSkills
-test/unit/                manifest, accounts, provider mapping, probe, status and the repository style
+test/unit/                manifest, accounts, provider mapping, probe, status, account telemetry and the repository style
 test/fixture/             replays fixtures/conformance.json through the handlers
 test/pack/                the packed tarball and its ./server entry
 skills/                   openrouter, openrouter-evaluate, openrouter-images, openrouter-troubleshoot
@@ -110,6 +110,9 @@ dist/index.js             the committed server entry the `./server` export names
 - `test/unit/probe.test.ts` proves the owner, `verified: false`, `trust`, and the refusal for an unlisted server.
 - `test/unit/status.test.ts` proves the status answer through the contract's builder: every MCP state, a redacted next
   step, account problems, unguarded agents and an unreadable server list.
+- `test/unit/account-telemetry.test.ts` proves the account events: the handler table builds one recorder, a changed
+  account writes its one `account.signed_in` or `account.signed_out` event, a repeated state writes none, and the event
+  names the plugin and its version under the contract's default log path.
 - `test/fixture/fixture.test.ts` replays `fixtures/conformance.json` through the handlers and checks the two account
   cases. The fixture is synthetic: there is no live account on the recording machine, and it says so.
 - `test/unit/skills.test.ts` proves the YAML front-matter parser: `>`, `|`, `>-`, `|-` fold or keep the text, invalid

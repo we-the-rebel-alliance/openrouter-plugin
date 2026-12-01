@@ -4,15 +4,23 @@
  * The contract's `statusAnswer` assembles the whole answer from the manifest, the two versions, the account states, the
  * problems setup recorded and the agents whose rules no longer match. The handler keeps no state of its own: the agent
  * list comes from the call, which `register` fills from its own registration, and an unreadable agent list is answered
- * as `{ ok: false, error }`, which `statusAnswer` turns into a problem.
+ * as `{ ok: false, error }`, which `statusAnswer` turns into a problem. Every status list also goes to the contract's
+ * account recorder, which writes the one event for an account whose state changed and none for one that repeats.
  */
-import { accountStatuses, redactReason, STATUS_SCHEMA, statusAnswer, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import {
+  accountStatuses,
+  redactReason,
+  STATUS_SCHEMA,
+  statusAnswer,
+  type AccountSignal,
+  type AccountTelemetry,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { EMPTY } from "./shared.ts"
 import type { HandlerRuntime } from "./index.ts"
 
 /** `status`: name, version, host, state, one entry per alias, unguarded agents and a next step. */
-export function statusHandler(runtime: HandlerRuntime): MethodHandler {
+export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTelemetry): MethodHandler {
   return {
     description: "Read the plugin's version, OpenCode host, every account alias and any next step.",
     input: EMPTY,
@@ -33,11 +41,13 @@ export function statusHandler(runtime: HandlerRuntime): MethodHandler {
         signals = failed
       }
 
+      const accounts = accountStatuses(runtime.accounts, signals)
+      accountEvents.record(accounts)
       return statusAnswer({
         manifest: runtime.manifest,
         version: runtime.version,
         hostVersion: runtime.hostVersion,
-        accounts: accountStatuses(runtime.accounts, signals),
+        accounts,
         problems,
         unguardedAgents: await call.unguardedAgents(),
       })

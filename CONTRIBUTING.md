@@ -42,7 +42,7 @@ because both read `dist/`.
 ## The contract pin
 
 `package.json` pins the contract to its release tag,
-`github:we-the-rebel-alliance/plugin-contract#v0.0.0`, and moves the pin with the contract's release. Never copy a
+`github:we-the-rebel-alliance/plugin-contract#v0.1.1`, and moves the pin with the contract's release. Never copy a
 contract module into this repository.
 
 The committed `package-lock.json` records the contract's repository over `git+https`, so a fresh `npm ci` needs no SSH

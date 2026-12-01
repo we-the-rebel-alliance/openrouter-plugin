@@ -4,7 +4,13 @@
  * The list is the boundary OpenCode owns: `ctx.mcp.list()` answers `{ location, data }` with one entry per server and
  * its status. The fake below sends exactly that shape, so the provider mapping and the handlers see what the real host
  * sends; the real host itself is proven by `plugin-kit check`'s T1 run.
+ *
+ * Status records account events through the contract's default log, so this module also moves `XDG_DATA_HOME` to a
+ * temporary directory: every test, and `npm run fixtures`, writes there and never to the machine's own log.
  */
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { accountsOf, type AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contract/access"
 import type { Bus } from "@we-the-rebel-alliance/plugin-contract/bus"
@@ -12,6 +18,11 @@ import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register
 import { handlersFor, type HandlerRuntime } from "../../src/handlers/index.ts"
 import { manifest, version } from "../../src/manifest.ts"
 import { createMcpProvider, serverName, type McpServerEntry, type McpStatus } from "../../src/provider/mcp.ts"
+
+/** The data root this test file writes to, so the plugin's event log never reaches the machine's own. */
+const dataRoot = mkdtempSync(join(tmpdir(), "openrouter-data-"))
+process.env["XDG_DATA_HOME"] = dataRoot
+process.on("exit", () => rmSync(dataRoot, { recursive: true, force: true }))
 
 /** The options the fixture and the T1 host use: two aliases, each with an empty profile. */
 export const OPTIONS = { accounts: { work: {}, personal: {} } } as const
@@ -53,7 +64,7 @@ export interface CallOptions {
 }
 
 /** The call context a handler sees, as `register` builds it. The bus is register-owned and unused by these handlers. */
-function callFor(account: string, options: CallOptions = {}): MethodCall {
+export function callFor(account: string, options: CallOptions = {}): MethodCall {
   const bus: Bus = { name: manifest.plugin.name, emit: async () => ({ ok: true }) }
   return {
     sessionID: "ses_test",

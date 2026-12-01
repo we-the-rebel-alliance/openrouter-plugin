@@ -20,7 +20,7 @@ const status = async (runtime = runtimeFor(), options = {}): Promise<Answer> => 
 test("status names the plugin, its host and both aliases, all ready", async () => {
   const answer = await status()
   assert.equal(answer.name, "openrouter")
-  assert.equal(answer.version, "0.0.0")
+  assert.equal(answer.version, "0.0.1")
   assert.deepEqual(answer.host, { version: "2.4.1", range: ">=2.4.1 <2.5.0", tested: ["2.4.1"] })
   assert.equal(answer.state, "ready")
   assert.deepEqual(
@@ -38,7 +38,7 @@ test("status is the answer the contract's builder makes from the same inputs", a
   const answer = await status()
   const built = statusAnswer({
     manifest,
-    version: "0.0.0",
+    version: "0.0.1",
     hostVersion: "2.4.1",
     accounts: [
       { alias: "work", state: "ready" },

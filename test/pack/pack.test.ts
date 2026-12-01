@@ -49,7 +49,7 @@ function packed(): Packed {
 test("the tarball ships the built entry, the skills, the assets and the licence, and no source or test", () => {
   const report = packed()
   assert.equal(report.name, "@we-the-rebel-alliance/openrouter-plugin")
-  assert.equal(report.version, "0.0.0")
+  assert.equal(report.version, "0.0.1")
   const paths = report.files.map((file) => file.path)
   for (const path of [
     "package.json",

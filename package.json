@@ -362,6 +362,9 @@
     "typescript": "5.9.3",
     "yaml": "2.9.1"
   },
+  "overrides": {
+    "cross-spawn": "^7.1.2"
+  },
   "keywords": [
     "opencode",
     "opencode-plugin",

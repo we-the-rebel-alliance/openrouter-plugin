@@ -18,7 +18,7 @@ Two aliases, with changes asking first:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.1",
+      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.2",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },

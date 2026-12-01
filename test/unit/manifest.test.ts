@@ -50,7 +50,7 @@ const MCP_ROWS = Object.keys(manifest.methods).filter((method) => method.startsW
 test("the package and the manifest share one name, one version and a valid hash", () => {
   assert.equal(manifest.plugin.name, "openrouter")
   assert.equal(packageName, "@we-the-rebel-alliance/openrouter-plugin")
-  assert.equal(version, "0.0.1")
+  assert.equal(version, "0.0.2")
   assert.equal(checkManifest(manifest).ok, true)
   assert.match(manifestHash(manifest), /^sha256:[0-9a-f]{64}$/)
 })

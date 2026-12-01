@@ -5,7 +5,19 @@
 // Code is skipped, as the standard says: a published package or a cloud resource may keep an old name as an
 // identifier, in code formatting.
 import assert from "node:assert/strict"
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
@@ -77,6 +89,24 @@ type WorkflowJob = {
 type Workflow = { readonly jobs?: Readonly<Record<string, WorkflowJob>> }
 
 const workflow = (path: string) => parseYaml(read(path)) as Workflow
+
+/** The `run` scripts of a workflow's steps, in order across its jobs. */
+function stepScripts(path: string): string[] {
+  return Object.values(workflow(path).jobs ?? {}).flatMap((job) =>
+    (job.steps ?? []).map((step) => (typeof step.run === "string" ? step.run : "")),
+  )
+}
+
+/** The first step script and trimmed line that match the pattern, with the script's place in the workflow. */
+function findLine(path: string, pattern: RegExp): { readonly at: number; readonly line: string } | undefined {
+  const scripts = stepScripts(path)
+  for (const [at, script] of scripts.entries()) {
+    for (const line of script.split("\n")) {
+      if (pattern.test(line.trim())) return { at, line: line.trim() }
+    }
+  }
+  return undefined
+}
 
 test("the README is titled with the product's name, not a package", () => {
   const title = /^#\s+(.+)$/mu.exec(prose(read("README.md")))?.[1]?.trim()
@@ -213,4 +243,40 @@ test("the Pages deploy is held to a push to master", () => {
   assert.equal(deploy?.["runs-on"], "boxd-public")
   assert.equal(deploy?.if, "github.event_name == 'push' && github.ref == 'refs/heads/master'")
   assert.ok(deploy?.steps?.some((step) => step.uses?.startsWith("actions/deploy-pages@")))
+})
+
+test("the Release's SHA256SUMS names bare files, so sha256sum -c passes on a download", () => {
+  const write = findLine(".github/workflows/release.yml", /sha256sum\b.*> .*SHA256SUMS\)?$/)
+  assert.ok(write !== undefined, "release.yml writes no SHA256SUMS")
+  assert.equal(
+    write.line,
+    "(cd release && sha256sum ./*.tgz ./conformance.json > SHA256SUMS)",
+    "release.yml writes SHA256SUMS with a folder in each name",
+  )
+  const check = findLine(".github/workflows/release.yml", /sha256sum -c SHA256SUMS\)?$/)
+  assert.ok(check !== undefined, "release.yml does not check SHA256SUMS")
+  assert.equal(check.line, "(cd release && sha256sum -c SHA256SUMS)", "release.yml checks SHA256SUMS somewhere else")
+  assert.ok(check.at > write.at, "release.yml checks SHA256SUMS before it writes them")
+
+  const directory = mkdtempSync(join(tmpdir(), "release-sums-"))
+  const download = mkdtempSync(join(tmpdir(), "release-download-"))
+  try {
+    mkdirSync(join(directory, "release"))
+    writeFileSync(join(directory, "release", "example-0.0.0.tgz"), "the tarball")
+    writeFileSync(join(directory, "release", "conformance.json"), "{}\n")
+    execFileSync("bash", ["-c", `set -euo pipefail\n${write.line}\n${check.line}`], { cwd: directory, stdio: "pipe" })
+    const sums = readFileSync(join(directory, "release", "SHA256SUMS"), "utf8").trim().split("\n")
+    assert.equal(sums.length, 2, "SHA256SUMS does not name both release files")
+    for (const line of sums) {
+      const name = line.split(/\s+/).slice(1).join(" ")
+      assert.match(name, /^\.\/[^/]+$/, `SHA256SUMS names ${name}, not a file beside it`)
+    }
+    for (const file of ["example-0.0.0.tgz", "conformance.json", "SHA256SUMS"]) {
+      copyFileSync(join(directory, "release", file), join(download, file))
+    }
+    execFileSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: download, stdio: "pipe" })
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+    rmSync(download, { recursive: true, force: true })
+  }
 })

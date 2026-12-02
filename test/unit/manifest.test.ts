@@ -50,7 +50,7 @@ const MCP_ROWS = Object.keys(manifest.methods).filter((method) => method.startsW
 test("the package and the manifest share one name, one version and a valid hash", () => {
   assert.equal(manifest.plugin.name, "openrouter")
   assert.equal(packageName, "@we-the-rebel-alliance/openrouter-plugin")
-  assert.equal(version, "0.0.2")
+  assert.equal(version, "0.0.8")
   assert.equal(checkManifest(manifest).ok, true)
   assert.match(manifestHash(manifest), /^sha256:[0-9a-f]{64}$/)
 })
@@ -187,11 +187,16 @@ test("the package has only the manifest's own keys and a dev-only dependency set
     "license",
     "name",
     "overrides",
+    "private",
     "repository",
     "scripts",
     "type",
     "version",
   ])
+  assert.equal(pkg.private, true)
+  assert.equal(typeof pkg.description, "string")
+  assert.ok((pkg.description as string).length <= 120, "the description is 120 characters or fewer")
+  assert.equal((pkg.description as string).endsWith("."), false, "the description has no trailing full stop")
   for (const key of ["dependencies", "peerDependencies", "optionalDependencies", "bundleDependencies"]) {
     assert.equal(pkg[key], undefined, key)
   }

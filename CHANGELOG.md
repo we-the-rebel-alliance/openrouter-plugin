@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.0.8 (2026-12-02)
+
+- CI calls the organisation's reusable plugin CI at the reviewed commit of `we-the-rebel-alliance/.github`, with the
+  OpenCode install smoke test on and a `pack` job for the one step of `npm run check` it does not run. A top-level `ci`
+  job needs both and remains the one required check, and the workflow now runs on `merge_group` with a concurrency
+  group that cancels a superseded pull request run but never a push to `master`.
+- The release and docs workflows call the organisation's reusable plugin release and docs publish workflows at the same
+  commit, so `SHA256SUMS` names each file by its bare name and Pages publishes from a push to `master`.
+- The repository drops its copies of the organisation's issue forms, pull request template and security policy; the
+  organisation's `.github` repository holds them once.
+- `package.json` is private, its description fits the house style without a trailing full stop, and the contract
+  resolves over `git+https` in `package-lock.json`.
+- `AGENTS.md` points the plugin standard and the contract at their `docs/reference/` pages, and every install line pins
+  `v0.0.8`.
+
 ## 0.0.2 (2026-12-01)
 
 - `cross-spawn` resolves to 7.1.2 or later in the lockfile, past GHSA-ghv9-86vm-4v8m.

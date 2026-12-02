@@ -22,8 +22,9 @@ git tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-The Release workflow reruns `npm run check`, checks that the tag names the package's version, packs the release files
-and creates the GitHub Release. The release carries:
+The Release workflow calls `reusable-plugin-release.yml` from `we-the-rebel-alliance/.github`, pinned to the reviewed
+commit. It checks that the tag is on `master` and names the package's version, packs the release files and creates the
+GitHub Release. The release carries:
 
 - the npm tarball;
 - `conformance.json`, from `plugin-kit check --json`;

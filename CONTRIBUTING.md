@@ -1,9 +1,10 @@
 # Contributing
 
 This repository is an OpenCode plugin on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract) v0.
-The contract is [docs/contract.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/contract.md),
+The contract is
+[docs/reference/contract.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md),
 the bar for every plugin repository is
-[docs/plugin-standard.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/plugin-standard.md),
+[docs/reference/plugin-standard.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/plugin-standard.md),
 and [AGENTS.md](AGENTS.md) is the working guide.
 
 ## Set up and check
@@ -34,10 +35,10 @@ python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 .venv/bin/mkdocs build --strict
 ```
 
-CI runs the code gate in the `ci` job and builds the site in the `docs` job, which `ci` needs. `dist/index.js` is
-committed: `npm run bundle` rebuilds it, and CI runs `npm run bundle && git diff --exit-code dist/` to fail when the
-committed bundle is stale. To run `npm run test:pack` or the host skills test on its own, run `npm run bundle` first,
-because both read `dist/`.
+CI calls the organisation's reusable plugin CI in the `plugin` job and runs the pack test in `pack`; the required `ci`
+job needs both. `dist/index.js` is committed: `npm run bundle` rebuilds it, and CI runs
+`npm run bundle && git diff --exit-code dist/` to fail when the committed bundle is stale. To run `npm run test:pack`
+or the host skills test on its own, run `npm run bundle` first, because both read `dist/`.
 
 ## The contract pin
 

@@ -1,8 +1,9 @@
 name: CI
 
-# Two jobs. The docs job builds the site; the ci job is the one required check and runs the whole code gate, so it
-# covers lint, typecheck, the committed bundle's freshness, tests, the pack check, conformance, docs drift and the
-# forbidden scan. The ci job needs docs and reads its result, so the required check fails when the site does not build.
+# The organisation's reusable plugin CI does the code gate, the docs build, actionlint and the OpenCode install smoke
+# test. It runs lint, typecheck, the committed bundle, the unit, fixture and host tests, `plugin-kit check` and the
+# generated docs check. The `pack` job adds the one step of `npm run check` the reusable check does not run: the pack
+# test. `ci` is the one required check, and it passes only when every job above passed.
 #
 # It runs locally too: npm ci --ignore-scripts && npm run check
 #
@@ -14,38 +15,28 @@ on:
   push:
     branches:
       - master
+  merge_group:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
-  docs:
-    name: docs
-    runs-on: boxd-public
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the documentation dependencies
-        run: python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
-      - name: Build the site
-        run: .venv/bin/mkdocs build --strict
+  plugin:
+    name: plugin
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
+    with:
+      runner: boxd-public
+      install: true
 
-  ci:
-    name: ci
-    needs: docs
-    # This job is the one required check, so it runs even when docs failed: the verdict is red, not absent.
-    if: ${{ !cancelled() }}
+  pack:
+    name: pack
     runs-on: boxd-public
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
-      - name: The docs job passed
-        run: test "${{ needs.docs.result }}" = "success"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -53,20 +44,27 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Fetch the contract over HTTPS
-        # The contract is a public repository, and npm records its GitHub dependency over ssh. A runner has no key.
-        run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
       - run: npm ci --ignore-scripts
-      - name: The committed bundle is current
-        # dist/index.js is committed, because a git dependency with a build script cannot be prepared inside OpenCode.
-        # Rebuild it here and fail when the committed file differs.
-        run: npm run bundle && git diff --exit-code dist/
-      - run: npm run lint
-      - run: npm run typecheck
       - run: npm run bundle
-      - run: npm test
       - run: npm run test:pack
-      # The docs drift check is cheap and static, so it runs before the conformance gate; a known contract finding in
-      # that gate must not hide whether the generated sections are current.
-      - run: npx plugin-kit docs --check
-      - run: npx plugin-kit check
+
+  # The one check the branch rule requires (`ci`): it passes only when every job above passed.
+  ci:
+    name: ci
+    if: always()
+    needs: [plugin, pack]
+    runs-on: boxd-public
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -euo pipefail
+          echo "The jobs ended: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "A job did not pass: $result"
+              exit 1
+            fi
+          done

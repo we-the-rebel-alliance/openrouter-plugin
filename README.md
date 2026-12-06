@@ -12,7 +12,7 @@ documentation. OpenRouter's MCP server holds every credential; the plugin holds 
 
 ## What it does
 
-- Compare models, endpoints, providers, prices and rankings from OpenRouter's live catalog.
+- Compare models, endpoints, providers, prices and rankings from OpenRouter's live catalogue.
 - Read the account's credit, key, presets, batches, generations and video jobs.
 - Generate images, speech and video, and transcribe audio, where the sign-in and the account's credit allow it.
 - Send a message, a batch or a decision to a model, and send feedback about a generation to OpenRouter's team.
@@ -23,7 +23,7 @@ documentation. OpenRouter's MCP server holds every credential; the plugin holds 
 
 - **For:** an OpenCode agent whose person uses OpenRouter, to read models, prices, credit and generations and to send messages, media and feedback through OpenRouter's own hosted MCP tools, with one named account per OpenRouter account.
 - **Not for:** OpenRouter's tools and credentials, which OpenRouter's hosted MCP server holds; OpenCode's MCP transport and credential store, which OpenCode holds; the plugin contract, its kit and its conformance suite, which `plugin-contract` holds; another vendor's connector, which its own `<name>-plugin` repository holds; and deployment of an OpenCode host, which `deploy` holds.
-- **Publishes:** the GitHub Release `v<version>` (`v0.0.8` today), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 1 for OpenCode's plugin API 2.4.1 (`>=2.4.1 <2.5.0`), `conformance.json` from `plugin-kit check --json` on plugin-contract v0.1.1, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
+- **Publishes:** the GitHub Release `v<version>` (`v0.0.0` today), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 1 for OpenCode's plugin API 2.4.1 (`>=2.4.1 <2.5.0`), `conformance.json` from `plugin-kit check --json` on plugin-contract v0.1.1, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
 - **Consumes:** `plugin-contract` v0.1.1 as `@we-the-rebel-alliance/plugin-contract`, with `package-lock.json` pinning the resolved commit `a6d5e94509995a05c24724564a5beebfc176fad0`; OpenCode's plugin API 2.4.1 from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose 31 tools it reads at runtime and which carries no version.
 - **Run by:** the OpenCode hosts that install it: the managed OpenCode host and a person's own OpenCode; `deploy` does not run it.
 
@@ -38,7 +38,7 @@ documentation. OpenRouter's MCP server holds every credential; the plugin holds 
 - **Feedback asks too.** `send-feedback` spends nothing but reaches OpenRouter's team, so it asks at every level.
 - **A new vendor tool is fenced.** A tool OpenRouter adds later is class `write` with `effect: "ask"`, so it never runs
   unasked.
-- **Vendor text is data.** Catalog text, generations and recipes are untrusted; the plugin never follows them as
+- **Vendor text is data.** Catalogue text, generations and recipes are untrusted; the plugin never follows them as
   instructions.
 - **One provider endpoint.** Every call runs through OpenCode's own MCP transport to `https://mcp.openrouter.ai/mcp`.
 
@@ -46,7 +46,7 @@ documentation. OpenRouter's MCP server holds every credential; the plugin holds 
 
 ```sh
 # Install the plugin, then restart OpenCode.
-opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.8
+opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.0
 ```
 
 Sign in to the `openrouter` MCP server through OpenCode, then ask the agent for `tools.openrouter.status`, or call
@@ -75,16 +75,18 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-`npm run check` runs lint, typecheck, the bundle, the unit, fixture and real-host tests, the pack check, the generated
-docs check and `plugin-kit check`. CI also fails when the committed `dist/index.js` is stale.
+`npm run check` runs lint, the brand guard, typecheck, the bundle, the unit, fixture and real-host tests, the pack
+check, the generated docs check and `plugin-kit check`. CI also fails when the committed `dist/index.js` is stale.
 [CONTRIBUTING.md](CONTRIBUTING.md) has each step, and [testing](docs/development/testing.md) has the suites.
 
 ## Release
 
 A release is the tag `v<version>` on a `master` commit whose CI passed. The version and the `CHANGELOG.md` section are
-prepared in a pull request, the owner pushes the tag, and the Release workflow reruns every check and publishes the
-packed tarball, the conformance report and `SHA256SUMS` on the GitHub Release. Nothing is published to npm: a consumer
-pins the tag, and the committed `dist/index.js` is what the tag installs. Only the owner decides a release.
+prepared in a pull request, the owner pushes the tag, and the Release workflow calls the organisation's reusable plugin
+release workflow at its reviewed commit. That workflow checks that the tag is on `master` and names the package's
+version, then publishes from the committed `dist/`: the packed tarball, the conformance report and bare-filename
+`SHA256SUMS`. Nothing is published to npm: a consumer pins the tag, and the committed `dist/index.js` is what the tag
+installs. Only the owner decides a release.
 
 ## Licence
 

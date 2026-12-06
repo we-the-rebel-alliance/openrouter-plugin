@@ -63,7 +63,7 @@ None.
   each tool's class and access rule. The tools take no `account`: the alias is the server, so `work` is
   `tools["openrouter-work"]["<tool>"]`. The MCP tool's own permission is `<server>_<tool>`, so a rule for `openrouter-work`
   never reaches `openrouter-personal`.
-- **Reads.** Twenty-one tools read public catalog data, the account's own batches, credits, key metadata, generations,
+- **Reads.** Twenty-one tools read public catalogue data, the account's own batches, credits, key metadata, generations,
   presets and video jobs, or the docs. `get-session-cost` reports published per-session costs in coding harnesses, not
   the account's spend.
 - **Recipes ask.** `install-ori-harness` and `spawn-ori-eval` return instructions and run nothing, but their names say
@@ -81,11 +81,14 @@ None.
 - **No sources.** The plugin cannot read OpenRouter's tool stream as a feed with a cursor, so it declares none and adds
   no `events_list`.
 - **No actions.** An action needs a preview method and a separate commit method, and OpenRouter's tools write on the
-  call; `register` also refuses a handler for a pass-through MCP method. So the spend classification lives in each row's
-  class and in the docs instead of an `actions[].effect`.
+  call; `register` also refuses a handler for a pass-through MCP method. Contract decision D12
+  (`plugin-contract#74`) settles it for this plugin class: a tools-only plugin over a vendor's MCP server declares no
+  `sources` and no `actions`, and shows a sending or billed tool by its class and `effect: "ask"`. So the spend
+  classification lives in each row's class and in the docs instead of an `actions[].effect`; a pass-through action
+  shape would need a contract change and a host-signed preview and commit.
 - **No bus events.** The plugin performs no write of its own, so it has no `changed` nudge to emit and declares `events:
   {}`.
 - **`status` and `probe`.** `status` takes no account and reports the version, host and every alias. The contract
   `status` shape is closed and has no `access` field: the access level is the `access` option and the generated
   permission rules, and a missing rule shows as `unguardedAgents` and `nextStep`. `probe` answers OpenCode's own MCP
-  server identity for one alias; it reads no catalog content.
+  server identity for one alias; it reads no catalogue content.

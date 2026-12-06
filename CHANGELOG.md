@@ -1,61 +1,28 @@
 # Changelog
 
-## 0.0.8 (2026-12-02)
+## 0.0.0 (2026-12-06)
 
-- CI calls the organisation's reusable plugin CI at the reviewed commit of `we-the-rebel-alliance/.github`, with the
-  OpenCode install smoke test on and a `pack` job for the one step of `npm run check` it does not run. A top-level `ci`
-  job needs both and remains the one required check, and the workflow now runs on `merge_group` with a concurrency
-  group that cancels a superseded pull request run but never a push to `master`.
-- The release and docs workflows call the organisation's reusable plugin release and docs publish workflows at the same
-  commit, so `SHA256SUMS` names each file by its bare name and Pages publishes from a push to `master`.
-- The repository drops its copies of the organisation's issue forms, pull request template and security policy; the
-  organisation's `.github` repository holds them once.
-- `package.json` is private, its description fits the house style without a trailing full stop, and the contract
-  resolves over `git+https` in `package-lock.json`.
-- `AGENTS.md` points the plugin standard and the contract at their `docs/reference/` pages, and every install line pins
-  `v0.0.8`.
+The plugin restarts at 0.0.0 on the plugins wave. It is one tools-only connector on plugin-contract v0.1.1: OpenRouter's
+hosted MCP server at `https://mcp.openrouter.ai/mcp` owns the 31 tools and every credential, and the plugin adds named
+accounts, the access rules, `status`, `probe`, four skills and this documentation.
 
-## 0.0.2 (2026-12-01)
-
-- `cross-spawn` resolves to 7.1.2 or later in the lockfile, past GHSA-ghv9-86vm-4v8m.
-- The plugin adopts `plugin-contract` v0.1.1 and its account events: a status answer that changes an account writes one
-  `account.signed_in` or `account.signed_out` event, and a repeated state writes none.
-- `SHA256SUMS` in the GitHub Release names each file by its bare name, so `sha256sum -c SHA256SUMS` passes in the folder
-  a person downloads.
-
-## 0.0.1 (2026-12-01)
-
-- The README is rewritten to the repository style: what the plugin does, its highlights, a 30-second start and the way
-  into the docs site.
-- The README and its reference page state the repository's contract: what the plugin is for and not for, what it
-  publishes, consumes and is run by.
-
-## 0.0.0 (2026-11-25)
-
-- The plugin is rebuilt on plugin-contract v0: `Plugin.define`, `assertHost`, one `register` call and the `mcp` account
-  mechanism with `work` and `personal`, each an OpenRouter MCP server of its own.
-- The manifest classifies all 31 of OpenRouter's hosted MCP tools: 23 reads (two of them recipes that ask), four writes
-  that bill, and four sends. `mcp:*` is a write so a tool added later asks or is denied until it is reviewed.
-- `status` reports the plugin's version, the OpenCode host, the state of every alias and the agents whose rules no
-  longer match; `probe` names the OpenCode MCP server an alias signs in to.
-- The plugin registers its own four skills through `ctx.skill.transform`; the front matter is parsed as YAML, so a
-  block-scalar description registers its text. The contract's `register` does not touch skills, and invalid YAML, a
-  missing field or a marker-only description refuses setup with `SCHEMA_VIOLATION`.
-- `dist/index.js` is committed and rebuilt with `npm run bundle`, so a git install needs no build or prepare script.
-- `NOTICE` lists the licences of the packages bundled into `dist/index.js`: `@we-the-rebel-alliance/plugin-contract`, `yaml` and `zod`.
-
-### Removed since v0.0.7
-
-- The per-request tool-executor wrapper (`src/guard.ts`): forbidden by the plugin standard; the contract's `access`
-  rules and OpenCode's permission gate replace it.
-- The tools RPC (`openrouter.models.tools/<name>`): superseded by doors 1–3; OpenRouter's tools are pass-through MCP
-  tools owned by the vendor's server.
-- The rich status and policy surface (`/openrouter-status`, `openrouter.models/status` with server source, guard state,
-  policy installation, `access` and tool list): replaced by the closed contract `status` on the tool, Code Mode and RPC
-  doors. The access level is the `access` option and the generated permission rules; `status.nextStep` and
-  `unguardedAgents` report a missing rule.
-- The TUI (`./tui`, `src/tui.ts`): replaced by the contract `status`.
-- Adoption and conflict handling of a user's own `openrouter` server entry: the contract's `accounts` module owns the
-  `openrouter*` servers, one per alias.
-- The legacy app metadata block, its settings and its cost line: replaced by `capabilities` and the docs and skills.
-- Support for OpenCode before 2.4.1: the contract's host range is `>=2.4.1 <2.5.0`, tested on `2.4.1`.
+- **One MCP server per alias.** `openrouter` is the default account, `openrouter-work` and `openrouter-personal` are two
+  more, and each signs in through OpenCode's MCP OAuth. The plugin holds no credential of its own.
+- **Every tool is classified.** The manifest names all 31 pass-through tools: 23 reads (two recipes ask), four writes
+  that bill, and four sends. Seven tools spend the account's credit, and every billed or sending tool carries
+  `effect: "ask"`; `mcp:*` is class `write` with `effect: "ask"`, so a tool OpenRouter adds later never runs unasked.
+- **No actions or sources.** Contract decision D12 (`plugin-contract#74`) holds that a tools-only plugin over a vendor's
+  MCP server declares no `sources` and no `actions`: `register` has no handler for an `mcp:` method, and the vendor owns
+  the preview and commit. The write classes and `effect: "ask"` carry that meaning instead. A pass-through action shape
+  waits on a plugin-contract release and the owner's word.
+- **Self-hosted typefaces.** The documentation sets code in OpenMono 1.001 and text in Inter 4.1, both kept in
+  `docs/fonts/` with their `OFL.txt` and a pinned `ATTRIBUTION.md`, and the MkDocs theme loads no face from another host.
+- **Brand guard.** `scripts/check-brand.mjs` reads every tracked and untracked file and every path, and fails on one
+  product name. The committed bundle carries the contract's exported sign-in brand twice until the contract stops
+  exporting it, and the guard holds that count.
+- **Release.** The release workflow calls `reusable-plugin-release.yml` at the organisation's reviewed commit, with
+  `runner: boxd-public` and `contents: write`. The Release carries the tarball, `conformance.json` and bare-filename
+  `SHA256SUMS`, and nothing is published to npm.
+- **CI.** The reusable plugin CI runs the code gate, the docs build, actionlint and the OpenCode 2.4.1 install smoke
+  test. Two local jobs prove the built site carries its faces and asks no font host, and that the brand guard fails on
+  a planted name; `ci` needs both.

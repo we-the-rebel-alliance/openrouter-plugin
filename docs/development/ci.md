@@ -9,12 +9,14 @@ fork waits for approval before it runs there.
 |---|---|
 | `plugin` | calls `reusable-plugin-ci.yml` from `we-the-rebel-alliance/.github`, pinned to the reviewed commit: the code gate, the docs build, actionlint and an OpenCode 2.4.1 install smoke test |
 | `pack` | `npm ci --ignore-scripts`, `npm run bundle`, then the pack test, the one step of `npm run check` the reusable check does not run |
-| `ci` | passes only when both jobs above passed |
+| `docs` | builds the site with `mkdocs build --strict`, then proves it carries the OpenMono faces and asks no font host |
+| `brand` | runs `scripts/check-brand.mjs --self-test`, then the guard over every tracked and untracked file |
+| `ci` | passes only when every job above passed |
 
 `ci` is the one check the branch rule requires. It carries `if: always()` and fails when any job in its `needs` did not
-succeed, so a red `plugin` or `pack` job fails the required check. The workflow also runs on `merge_group`, so a merge
-queue waits for the same gate, and its concurrency group cancels a superseded pull request run but never a push to
-`master`.
+succeed, so a red `plugin`, `pack`, `docs` or `brand` job fails the required check. The workflow also runs on
+`merge_group`, so a merge queue waits for the same gate, and its concurrency group cancels a superseded pull request run
+but never a push to `master`.
 
 The reusable `check` job runs Node 24 and `npm ci --ignore-scripts`, `npm run lint`, `npm run typecheck`,
 `npm run bundle && git diff --exit-code dist/`, `npm test`, `npx --no-install plugin-kit check` and
@@ -25,6 +27,7 @@ The reusable `check` job runs Node 24 and `npm ci --ignore-scripts`, `npm run li
 ```sh
 npm ci --ignore-scripts
 npm run lint
+npm run check:brand
 npm run typecheck
 npm run bundle && git diff --exit-code dist/
 npm test
@@ -37,9 +40,9 @@ The same commands run locally. See [testing](testing.md) for each suite.
 
 ## The docs site
 
-`.github/workflows/docs.yml` calls `reusable-docs-publish.yml` from the same repository and commit. It builds the site
-and publishes it to GitHub Pages from a push to `master`; a manual run on another branch builds and stops. Turning
-Pages on is a repository setting.
+`.github/workflows/docs.yml` builds the site with `mkdocs build --strict` on `boxd-public` and deploys it with
+`actions/deploy-pages`, pinned to a full commit. The deploy job runs only on a push to `master`; a manual run on another
+branch builds and stops. Turning Pages on is a repository setting.
 
 Build the site locally with the pinned requirements:
 

@@ -2,8 +2,8 @@ name: Release
 
 # A tag v<package.json version> on a master commit whose CI passed makes a non-draft GitHub Release from the committed
 # dist/. The reusable workflow checks that the tag is on master and names the package's version, packs the package,
-# writes `conformance.json` from `plugin-kit check --json` and bare-filename `SHA256SUMS`, and creates the Release.
-# Nothing is published to npm.
+# writes `conformance.json` from `plugin-kit check --json` and bare-filename `SHA256SUMS`, verifies it with
+# `sha256sum -c SHA256SUMS`, and creates the Release. Nothing is published to npm.
 #
 # Only the owner decides a release; an agent never pushes a tag on its own.
 

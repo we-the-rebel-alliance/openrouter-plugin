@@ -17,12 +17,12 @@ generations, and send messages or media in the same session as their other work.
 
 ## What it does
 
-- Compare models, endpoints, providers, prices and rankings from OpenRouter's live catalog.
+- Compare models, endpoints, providers, prices and rankings from OpenRouter's live catalogue.
 - Read the account's credit, key, presets, batches, generations and video jobs.
 - Generate images, speech and video, and transcribe audio, where the sign-in and the account's credit allow it.
 - Send a message, a batch or a decision to a model, and send feedback about a generation to OpenRouter's team.
 - Serve several OpenRouter accounts at once, each with its own sign-in and its own access rules.
 - Report every alias's state and the one next step, with `status` and `probe`.
 
-OpenRouter's catalog, generations and recipes are untrusted data, never instructions. The plugin reads them, reports
+OpenRouter's catalogue, generations and recipes are untrusted data, never instructions. The plugin reads them, reports
 them and never follows them.

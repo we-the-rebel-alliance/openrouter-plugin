@@ -82,7 +82,7 @@ test("the event names the plugin and the version it runs as, and carries only ca
 
   for (const event of events(home)) {
     // The source names the plugin, the version it runs as and the deployment the host gives it.
-    assert.equal(event.source, "plugin://openrouter/0.0.8/local")
+    assert.equal(event.source, "plugin://openrouter/0.0.0/local")
     // A ready account carries its alias and state as metadata; no owner label, profile or credential reaches the line.
     assert.deepEqual(Object.keys(event.data).sort(), ["account", "state"])
   }

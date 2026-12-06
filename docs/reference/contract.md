@@ -16,7 +16,7 @@ generations, and send messages or media in the same session as their other work.
 
 | Concern | Held instead by |
 |---|---|
-| OpenRouter's tools, catalog and OAuth credentials | OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp` |
+| OpenRouter's tools, catalogue and OAuth credentials | OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp` |
 | OpenCode's MCP transport, sessions and credential store | OpenCode |
 | The plugin contract, its types, its kit and its conformance suite | `plugin-contract` |
 | Another vendor's connector | That vendor's own `<name>-plugin` repository |

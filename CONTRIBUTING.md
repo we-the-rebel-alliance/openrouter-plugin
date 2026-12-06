@@ -21,6 +21,7 @@ npm run check
 | Step | What it proves |
 |---|---|
 | `npm run lint` | `@biomejs/biome` finds no lint problem |
+| `npm run check:brand` | `scripts/check-brand.mjs` finds no product name in a file or a path |
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
 | `npm run bundle` | `dist/index.js` is rebuilt from `src/index.ts` with esbuild; the result is committed |
 | `npm test` | the manifest, accounts, provider, probe, fixture and real-host skills, parity and MCP tests pass |
@@ -63,7 +64,7 @@ handler. Every capability has tests, including its negative cases.
 OpenRouter's 31 tools are pass-through `mcp:` methods. The plugin performs no write of its own, so there is no plugin
 write to emit a `changed` nudge for; `capabilities.events` is `{}` (task item 8 / standard §4.7).
 
-A pass-through `mcp:` method has no handler — the contract's `register` refuses one — and takes no `account` input, so it
+A pass-through `mcp:` method has no handler (the contract's `register` refuses one) and takes no `account` input, so it
 cannot be a `sources` read or an `actions` preview/commit. `capabilities.sources` and `capabilities.actions` are
 therefore `[]`; spend is expressed in each billed row's class and `effect: "ask"`, plus the docs and skills.
 

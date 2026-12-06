@@ -1,7 +1,7 @@
 /**
  * The plugin's one entry: `Plugin.define({ id, setup })`, the host gate, the accounts, and one `register` call.
  *
- * `register` wires doors 1–3 from `handlers`, resolves accounts and generates the access rules. This file never calls
+ * `register` wires doors 1 to 3 from `handlers`, resolves accounts and generates the access rules. This file never calls
  * `ctx.tool`, `ctx.rpc` or `ctx.permission` itself. OpenRouter's own MCP tools are declared in the manifest as `mcp:`
  * rows and are not registered here: the vendor's server owns them.
  */

@@ -15,7 +15,7 @@ spending test or account administration.
 2. Read `tools.openrouter.status` for the plugin's version, host and every alias's state, and `tools.openrouter.probe` to
    see which OpenCode MCP server an alias signs in to. Confirm the expected alias and that the server is the vendor's.
 3. If the server is connected, `ping` checks reachability. A successful ping does not prove that every tool or model is
-   authorized.
+   authorised.
 4. For a sign-in failure, distinguish missing from expired or revoked access when OpenCode reports it, then guide the
    person through OpenCode's own MCP sign-in. Let OpenCode hold the credential: do not copy it, store it, or build a
    refresh flow.
@@ -30,7 +30,7 @@ spending test or account administration.
 
 ## Retry rules
 
-Retry a read only when the failure looks temporary, with a bounded wait. Stop on an authorization or budget failure. Never
+Retry a read only when the failure looks temporary, with a bounded wait. Stop on an authorisation or budget failure. Never
 repeat a spending or feedback call after an unclear outcome: read `get-generation`, `get-batch` or `get-video` to see what
 actually ran. Diagnostics never call `send-message`, `send-decision`, `send-batch`, `transcribe-audio`, `generate-image`,
 `generate-speech` or `generate-video`.

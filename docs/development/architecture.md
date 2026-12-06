@@ -11,7 +11,7 @@
 | Handlers | `src/handlers/` | one handler per method the plugin owns: `status` and `probe` |
 | Skills | `src/skills.ts` | parses `skills/<name>/SKILL.md` front matter as YAML; `setup` registers them with `registerSkills` |
 
-The entry is deliberately thin. `register` from the contract wires doors 1–3: one agent tool per non-MCP method in the
+The entry is deliberately thin. `register` from the contract wires doors 1 to 3: one agent tool per non-MCP method in the
 `openrouter` namespace, the same methods in Code Mode, one RPC registration under `openrouter`, the permission gate for
 its own methods, and the access rules inserted into every agent. This repository never calls `ctx.tool`, `ctx.rpc` or
 `ctx.permission` itself.

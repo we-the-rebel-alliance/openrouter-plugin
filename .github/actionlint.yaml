@@ -1,0 +1,8 @@
+# The runner labels this repository uses, so actionlint reads every job's `runs-on` as one of ours rather than a
+# misspelled GitHub-hosted label (decision 0025).
+self-hosted-runner:
+  labels:
+    - boxd
+    - boxd-public
+    - boxd-windows
+    - boxd-deploy

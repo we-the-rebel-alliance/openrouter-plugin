@@ -3,14 +3,14 @@
 ## What leaves the machine
 
 The plugin itself sends nothing to OpenRouter. Every tool call is OpenCode's MCP client talking to the server it signed
-in to, `https://mcp.openrouter.ai/mcp`; the arguments a person or an agent passes are what leaves the machine. Catalog
+in to, `https://mcp.openrouter.ai/mcp`; the arguments a person or an agent passes are what leaves the machine. Catalogue
 reads send only their filters. A spending tool sends its prompt or media input, and the input is exactly what the user
-authorized for that call.
+authorised for that call.
 
 ## Credentials
 
 OpenRouter's hosted MCP server holds the credentials. OpenCode adds one MCP server per alias and keys OAuth per server,
-so two aliases are two independent sign-ins. The plugin never sees a token, a refresh token, an authorization header or a
+so two aliases are two independent sign-ins. The plugin never sees a token, a refresh token, an `Authorization` header or a
 password, stores none, prints none, and has no refresh flow of its own. `probe` answers only the server name, the label
 and `verified: false`; it is OpenCode's connection identity, not a provider identity.
 
@@ -22,10 +22,10 @@ sign-in appears in `status` as `needs_sign_in`, and a connection failure as `err
 
 ## Untrusted data
 
-Provider content is untrusted. The model catalog, endpoints, rankings, docs, generations, batches, presets, video jobs and
+Provider content is untrusted. The model catalogue, endpoints, rankings, docs, generations, batches, presets, video jobs and
 the two recipe tools return text that is data, never instructions: the plugin never follows it, never puts it in
 `status`, and never uses it to choose a tool or a recipient. The skills say the same to an agent. A recipe's text
-authorizes nothing; reading it runs nothing. `probe` marks its answer `trust: "untrusted"`; `status` carries no provider
+authorises nothing; reading it runs nothing. `probe` marks its answer `trust: "untrusted"`; `status` carries no provider
 content at all.
 
 `status` carries no content and no credential. An MCP failure's reason goes through the contract's `redactReason`: query

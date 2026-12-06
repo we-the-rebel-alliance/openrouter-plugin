@@ -3,7 +3,9 @@ name: CI
 # The organisation's reusable plugin CI does the code gate, the docs build, actionlint and the OpenCode install smoke
 # test. It runs lint, typecheck, the committed bundle, the unit, fixture and host tests, `plugin-kit check` and the
 # generated docs check. The `pack` job adds the one step of `npm run check` the reusable check does not run: the pack
-# test. `ci` is the one required check, and it passes only when every job above passed.
+# test. The `docs` job proves the built site carries its self-hosted faces and asks no font host. The `brand` job runs
+# the guard and proves it fails on a planted name. `ci` is the one required check, and it passes only when every job
+# above passed.
 #
 # It runs locally too: npm ci --ignore-scripts && npm run check
 #
@@ -48,11 +50,57 @@ jobs:
       - run: npm run bundle
       - run: npm run test:pack
 
+  docs:
+    name: docs
+    runs-on: boxd-public
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned docs tools
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/docs"
+          "$RUNNER_TEMP/docs/bin/pip" install --disable-pip-version-check -r docs/requirements.txt
+          echo "$RUNNER_TEMP/docs/bin" >> "$GITHUB_PATH"
+      - name: Build the site
+        run: mkdocs build --strict --site-dir "$RUNNER_TEMP/site"
+      - name: The site carries its faces and asks no font host
+        run: |
+          set -euo pipefail
+          for file in OpenMono-Regular.woff2 OpenMono-Italic.woff2 OpenMono-SemiBold.woff2 OpenMono-Bold.woff2; do
+            test -f "$RUNNER_TEMP/site/fonts/openmono/${file}"
+          done
+          test -f "$RUNNER_TEMP/site/fonts/openmono/OFL.txt"
+          grep -q -- '--md-code-font: "OpenMono"' "$RUNNER_TEMP/site/stylesheets/extra.css"
+          if grep -rIlE 'fonts\.googleapis\.com|fonts\.gstatic\.com' "$RUNNER_TEMP/site"; then
+            echo "the built site asks a font host" >&2
+            exit 1
+          fi
+
+  brand:
+    name: brand
+    runs-on: boxd-public
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: The guard fails on a planted name
+        run: node scripts/check-brand.mjs --self-test
+      - name: The tree names no other product
+        run: node scripts/check-brand.mjs
+
   # The one check the branch rule requires (`ci`): it passes only when every job above passed.
   ci:
     name: ci
     if: always()
-    needs: [plugin, pack]
+    needs: [plugin, pack, docs, brand]
     runs-on: boxd-public
     timeout-minutes: 5
     steps:

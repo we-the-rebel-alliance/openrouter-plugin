@@ -2,10 +2,14 @@
 
 ## 0.0.0 (2026-12-06)
 
-The plugin restarts at 0.0.0 on the plugins wave. It is one tools-only connector on plugin-contract v0.1.1: OpenRouter's
+The plugin restarts at 0.0.0 on the plugins wave. It is one tools-only connector on plugin-contract v0.4.0: OpenRouter's
 hosted MCP server at `https://mcp.openrouter.ai/mcp` owns the 31 tools and every credential, and the plugin adds named
 accounts, the access rules, `status`, `probe`, four skills and this documentation.
 
+- **The contract pin moves to the wave release.** `package.json` pins `@we-the-rebel-alliance/plugin-contract` at
+  `v0.4.0` over `git+https://`, `package-lock.json` resolves commit `842ab9885458dc39c6264066802e19542062bbd2`, and
+  `dist/index.js` is rebuilt from it. The plugin declares no action, so its manifest is unchanged and v0.4.0's additive
+  action metadata adds no field.
 - **One MCP server per alias.** `openrouter` is the default account, `openrouter-work` and `openrouter-personal` are two
   more, and each signs in through OpenCode's MCP OAuth. The plugin holds no credential of its own.
 - **Every tool is classified.** The manifest names all 31 pass-through tools: 23 reads (two recipes ask), four writes

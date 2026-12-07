@@ -47,7 +47,7 @@ SOFTWARE.
 `dist/index.js` carries no Public Suffix List data. The conformance kit's list is
 not part of this bundle, so its MPL-2.0 notice is not included here.
 
-## @we-the-rebel-alliance/plugin-contract 0.1.1 (MIT)
+## @we-the-rebel-alliance/plugin-contract 0.4.0 (MIT)
 
 MIT License
 

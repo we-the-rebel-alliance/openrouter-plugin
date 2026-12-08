@@ -7,8 +7,9 @@
 // end of the file, or a byte that is not a letter or a digit, so an ordinary English word that ends in the same letters
 // still passes.
 //
-// The committed bundle inlines the contract's exported sign-in brand until the contract stops exporting it. That one
-// file may carry the name exactly twice, and the count is held here so a new occurrence fails rather than hides.
+// plugin-contract v0.4.1 stopped exporting a default sign-in brand, so the committed bundle no longer carries one and no
+// file needs an allowance. An empty map is kept so a file that must carry a name again, with a reason, can say so here
+// and a new occurrence still fails rather than hides.
 //
 //   node scripts/check-brand.mjs              check the tree
 //   node scripts/check-brand.mjs --self-test  prove the check fails on a planted name and on a changed count, then
@@ -25,7 +26,7 @@ const anyName = new RegExp(source, "gi")
 const oneName = new RegExp(source, "i")
 
 /** The one file that may carry the contract's brand, and how many times it may carry it. */
-const ALLOWED = new Map([["dist/index.js", 2]])
+const ALLOWED = new Map()
 
 /** Every tracked file and every file not yet added, as paths relative to the repository root. */
 function files() {
@@ -130,9 +131,11 @@ function selfTest() {
       throw new Error(`an ordinary word ending in the same letters failed the check: ${ordinary.join("; ")}`)
     }
 
-    const allowed = [...ALLOWED.keys()][0]
-    ALLOWED.set(allowed, 0)
+    // With no allowance, the self-test plants one and changes it, so the count check is proved either way.
+    const allowed = "dist/index.js"
+    ALLOWED.set(allowed, 1)
     const changed = quietScan()
+    ALLOWED.delete(allowed)
     if (!changed.some((finding) => finding.startsWith(allowed))) {
       throw new Error("a changed allowance did not fail the check")
     }

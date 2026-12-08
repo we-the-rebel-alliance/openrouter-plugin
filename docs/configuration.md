@@ -6,7 +6,7 @@ The options and their defaults, generated from `capabilities.options`.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do. |
-| `accounts` | object | — | One empty profile per account alias; the alias is the setting. |
+| `accounts` | object | none | One empty profile per account alias; the alias is the setting. |
 | `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range. |
 <!-- /generated:configuration -->
 
@@ -18,7 +18,7 @@ Two aliases, with changes asking first:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.0",
+      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.3",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },

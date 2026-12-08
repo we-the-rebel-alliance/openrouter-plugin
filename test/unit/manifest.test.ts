@@ -50,7 +50,7 @@ const MCP_ROWS = Object.keys(manifest.methods).filter((method) => method.startsW
 test("the package and the manifest share one name, one version and a valid hash", () => {
   assert.equal(manifest.plugin.name, "openrouter")
   assert.equal(packageName, "@we-the-rebel-alliance/openrouter-plugin")
-  assert.equal(version, "0.0.0")
+  assert.equal(version, JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version)
   assert.equal(checkManifest(manifest).ok, true)
   assert.match(manifestHash(manifest), /^sha256:[0-9a-f]{64}$/)
 })
@@ -69,7 +69,7 @@ test("the identity names OpenRouter, its domain and its three icons", () => {
     manifest.plugin.icons.map((icon) => icon.src),
     ["assets/icon.svg", "assets/icon-128.png", "assets/icon-256.png"],
   )
-  assert.deepEqual(manifest.plugin.host, { opencode: ">=2.4.1 <2.5.0", tested: ["2.4.1"] })
+  assert.deepEqual(manifest.plugin.host, { opencode: ">=2.4.1 <2.5.0", tested: ["2.4.5"] })
 })
 
 test("an account is an alias with an empty profile, held by the vendor's MCP server", () => {

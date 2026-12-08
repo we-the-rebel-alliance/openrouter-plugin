@@ -15,11 +15,11 @@ The tests use Node 24's own test runner. `npm run check` runs the whole gate, an
 | `plugin-kit docs --check` | every generated doc section matches the manifest |
 
 The unit tests are in `test/unit/`, the recorded conformance fixture is replayed in `test/fixture/`, and the built entry
-is loaded in the embedded OpenCode 2.4.1 host in `test/host/`. The pack test is in `test/pack/`.
+is loaded in the embedded OpenCode 2.4.5 host in `test/host/`. The pack test is in `test/pack/`.
 
 ## The committed bundle
 
-`dist/index.js` is committed because a git dependency with a build script cannot be prepared inside OpenCode 2.4.1.
+`dist/index.js` is committed because a git dependency with a build script cannot be prepared inside OpenCode 2.4.5.
 `npm run bundle` rebuilds it, and CI runs `npm run bundle && git diff --exit-code dist/` to fail when the committed
 bundle is stale. Run `npm run bundle` before `npm run test:pack` or the host tests on their own, because both read
 `dist/`.

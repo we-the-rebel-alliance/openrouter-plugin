@@ -1,8 +1,8 @@
 /**
  * The pack test: what `npm pack` ships, and that the shipped server entry loads as an OpenCode plugin.
  *
- * It installs the tarball into a throwaway project beside `@opencode/plugin` 2.4.1 and imports the package's `./server`
- * export, without running `setup`. `opencode plugin add <local path>` is not tested: OpenCode 2.4.1 refuses a local
+ * It installs the tarball into a throwaway project beside `@opencode/plugin` 2.4.5 and imports the package's `./server`
+ * export, without running `setup`. `opencode plugin add <local path>` is not tested: OpenCode refuses a local
  * path, so an install is always a tag or a registry specifier.
  */
 import assert from "node:assert/strict"
@@ -14,6 +14,7 @@ import { after, test } from "node:test"
 import { fileURLToPath } from "node:url"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
+const VERSION = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string }).version
 const scratch = mkdtempSync(join(tmpdir(), "openrouter-pack-"))
 
 after(() => rmSync(scratch, { recursive: true, force: true }))
@@ -49,7 +50,7 @@ function packed(): Packed {
 test("the tarball ships the built entry, the skills, the assets and the licence, and no source or test", () => {
   const report = packed()
   assert.equal(report.name, "@we-the-rebel-alliance/openrouter-plugin")
-  assert.equal(report.version, "0.0.0")
+  assert.equal(report.version, VERSION)
   const paths = report.files.map((file) => file.path)
   for (const path of [
     "package.json",
@@ -101,7 +102,7 @@ test("the packed package has no runtime dependency and no lifecycle script", () 
   }
 })
 
-test("the tarball installs beside @opencode/plugin 2.4.1 and its ./server entry is a Plugin.define value", () => {
+test("the tarball installs beside @opencode/plugin 2.4.5 and its ./server entry is a Plugin.define value", () => {
   const report = packed()
   const project = join(scratch, "project")
   mkdirSync(project, { recursive: true })
@@ -114,7 +115,7 @@ test("the tarball installs beside @opencode/plugin 2.4.1 and its ./server entry 
         type: "module",
         dependencies: {
           "@we-the-rebel-alliance/openrouter-plugin": `file:${join(scratch, report.filename)}`,
-          "@opencode/plugin": "2.4.1",
+          "@opencode/plugin": "2.4.5",
         },
       },
       null,

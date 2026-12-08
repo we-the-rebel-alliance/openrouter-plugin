@@ -87,7 +87,7 @@ type Workflow = { readonly jobs?: Readonly<Record<string, WorkflowJob>> }
 const workflow = (path: string) => parseYaml(read(path)) as Workflow
 
 /** The reviewed commit of the organisation's .github repository that every reusable workflow is pinned to. */
-const REUSABLE_COMMIT = "494b0603415be54b4028b4c33e4f64b1a3d98266"
+const REUSABLE_COMMIT = "9845d9676dc7424f09171cec82ebefa97e77b88a"
 
 /** The caller's `uses:` for one of the organisation's reusable workflows. */
 const reusable = (name: string) => `we-the-rebel-alliance/.github/.github/workflows/${name}@${REUSABLE_COMMIT}`

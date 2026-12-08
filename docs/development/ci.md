@@ -7,7 +7,7 @@ fork waits for approval before it runs there.
 
 | Job | Does |
 |---|---|
-| `plugin` | calls `reusable-plugin-ci.yml` from `we-the-rebel-alliance/.github`, pinned to the reviewed commit: the code gate, the docs build, actionlint and an OpenCode 2.4.1 install smoke test |
+| `plugin` | calls `reusable-plugin-ci.yml` from `we-the-rebel-alliance/.github`, pinned to the reviewed commit: the code gate, the docs build, actionlint and an OpenCode 2.4.5 install smoke test |
 | `pack` | `npm ci --ignore-scripts`, `npm run bundle`, then the pack test, the one step of `npm run check` the reusable check does not run |
 | `docs` | builds the site with `mkdocs build --strict`, then proves it carries the OpenMono faces and asks no font host |
 | `brand` | runs `scripts/check-brand.mjs --self-test`, then the guard over every tracked and untracked file |

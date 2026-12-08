@@ -1,5 +1,5 @@
 /**
- * The per-alias MCP servers must be registered in the real OpenCode 2.4.1 host.
+ * The per-alias MCP servers must be registered in the real OpenCode 2.4.5 host.
  *
  * The contract's `createHost` cannot see `mcp.list`, so this test drives `@opencode/sdk` directly with an empty temporary
  * project and an isolated `HOME`/`XDG_*`. It records what the plugin passes to `ctx.mcp.transform` and checks the host's
@@ -80,7 +80,7 @@ async function activated(options: Readonly<Record<string, unknown>>, directory: 
   const host = await sdk.OpenCode.create({
     plugins: [wrapped],
     config: { directory },
-    app: { name: "opencode", version: "2.4.1" },
+    app: { name: "opencode", version: "2.4.5" },
     log: { level: "error", emit: () => undefined },
   })
   try {

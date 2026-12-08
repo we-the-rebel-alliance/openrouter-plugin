@@ -7,8 +7,8 @@ Every method, source, action and bus event the manifest declares.
 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
-| `status` | read | none | — |
-| `probe` | read | optional | — |
+| `status` | read | none | none |
+| `probe` | read | optional | none |
 | `mcp:get-endpoint-uptime-history` | read | optional | `get-endpoint-uptime-history` |
 | `mcp:get-model` | read | optional | `get-model` |
 | `mcp:get-session-cost` | read | optional | `get-session-cost` |
@@ -40,7 +40,7 @@ Every method, source, action and bus event the manifest declares.
 | `mcp:send-decision` | send | optional | `send-decision` |
 | `mcp:send-message` | send | optional | `send-message` |
 | `mcp:send-feedback` | send | optional | `send-feedback` |
-| `mcp:*` | write | optional | — |
+| `mcp:*` | write | optional | none |
 
 ### Sources
 

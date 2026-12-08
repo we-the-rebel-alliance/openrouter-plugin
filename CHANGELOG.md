@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.0.3 (2026-12-08)
+
+Moves the plugin to OpenCode 2.4.5 and plugin-contract v0.4.3. It also ships the `v0.0.0` wave that master carried
+unreleased: one tools-only connector over OpenRouter's hosted MCP server, named accounts, the access rules and four
+skills.
+
+- **OpenCode 2.4.5:** `@opencode/plugin` and `@opencode/sdk` move from 2.4.1 to 2.4.5, and
+  `capabilities.plugin.host.tested` names `2.4.5`. The host range stays `>=2.4.1 <2.5.0`, so a 2.4.1 install still
+  starts. CI sets `NODE_EXTRA_CA_CERTS` to the runner's CA bundle because the `boxd-public` runner intercepts TLS.
+- **plugin-contract v0.4.3:** the pin moves from `v0.4.0` to `v0.4.3`, commit
+  `a1c2ddc6f4337d061285081cb70a884ce8891f90`, over `git+https://`. That wave trusts RPC output schemas with `pattern`
+  keywords (0.4.1), makes a declined change final (0.4.2, P0-4), names a commit `commit_<action>` (0.4.2, P1-3, a
+  convention), keeps a `share_*` method that only previews as class `read` (0.4.3) and adds `AutomationApi.run` for
+  2.4.5. `PERMISSION_DENIED` now states the refusal is final, and the generated tables write `none` in an empty cell
+  instead of an em dash. The plugin declares no action, so its manifest is unchanged by the convention.
+- **The `v0.0.0` wave, uncommitted to a release until now:** one MCP server per alias (`openrouter`, `openrouter-work`,
+  `openrouter-personal`), each signed in through OpenCode's MCP OAuth with no credential of the plugin's own; all 31
+  hosted tools classified, with seven that spend credit marked `effect: "ask"`; four skills; and self-hosted OpenMono
+  and Inter with the MkDocs theme's font loader off.
+- **The reusable workflows:** `reusable-plugin-ci.yml` and `reusable-plugin-release.yml` pin `.github` at
+  `9845d9676dc7424f09171cec82ebefa97e77b88a`.
+- **The version is read, not restated:** the status, manifest, telemetry and pack tests read `manifest.ts` or
+  `package.json`, so the next bump changes one line.
+- `package.json`, `package-lock.json`, the built `dist/index.js`, `NOTICE`, `fixtures/conformance.json` and this
+  changelog name version 0.0.3.
+
 ## 0.0.0 (2026-12-06)
 
 The plugin restarts at 0.0.0 on the plugins wave. It is one tools-only connector on plugin-contract v0.4.0: OpenRouter's

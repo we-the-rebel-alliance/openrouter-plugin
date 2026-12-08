@@ -23,8 +23,8 @@ documentation. OpenRouter's MCP server holds every credential; the plugin holds 
 
 - **For:** an OpenCode agent whose person uses OpenRouter, to read models, prices, credit and generations and to send messages, media and feedback through OpenRouter's own hosted MCP tools, with one named account per OpenRouter account.
 - **Not for:** OpenRouter's tools and credentials, which OpenRouter's hosted MCP server holds; OpenCode's MCP transport and credential store, which OpenCode holds; the plugin contract, its kit and its conformance suite, which `plugin-contract` holds; another vendor's connector, which its own `<name>-plugin` repository holds; and deployment of an OpenCode host, which `deploy` holds.
-- **Publishes:** the GitHub Release `v<version>` (`v0.0.0` today), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 1 for OpenCode's plugin API 2.4.1 (`>=2.4.1 <2.5.0`), `conformance.json` from `plugin-kit check --json` on plugin-contract v0.4.0, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
-- **Consumes:** `plugin-contract` v0.4.0 as `@we-the-rebel-alliance/plugin-contract`, with `package-lock.json` pinning the resolved commit `842ab9885458dc39c6264066802e19542062bbd2`; OpenCode's plugin API 2.4.1 from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose 31 tools it reads at runtime and which carries no version.
+- **Publishes:** the GitHub Release `v<version>` (`v0.0.3` today), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 1 for OpenCode's plugin API 2.4.5 (`>=2.4.1 <2.5.0`), `conformance.json` from `plugin-kit check --json` on plugin-contract v0.4.3, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
+- **Consumes:** `plugin-contract` v0.4.3 as `@we-the-rebel-alliance/plugin-contract`, with `package-lock.json` pinning the resolved commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`; OpenCode's plugin API 2.4.5 from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose 31 tools it reads at runtime and which carries no version.
 - **Run by:** the OpenCode hosts that install it: the managed OpenCode host and a person's own OpenCode; `deploy` does not run it.
 
 ## Highlights
@@ -46,7 +46,7 @@ documentation. OpenRouter's MCP server holds every credential; the plugin holds 
 
 ```sh
 # Install the plugin, then restart OpenCode.
-opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.0
+opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.3
 ```
 
 Sign in to the `openrouter` MCP server through OpenCode, then ask the agent for `tools.openrouter.status`, or call
@@ -104,8 +104,8 @@ The tables below are generated from the manifest in `package.json`.
 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
-| `status` | read | none | — |
-| `probe` | read | optional | — |
+| `status` | read | none | none |
+| `probe` | read | optional | none |
 | `mcp:get-endpoint-uptime-history` | read | optional | `get-endpoint-uptime-history` |
 | `mcp:get-model` | read | optional | `get-model` |
 | `mcp:get-session-cost` | read | optional | `get-session-cost` |
@@ -137,7 +137,7 @@ The tables below are generated from the manifest in `package.json`.
 | `mcp:send-decision` | send | optional | `send-decision` |
 | `mcp:send-message` | send | optional | `send-message` |
 | `mcp:send-feedback` | send | optional | `send-feedback` |
-| `mcp:*` | write | optional | — |
+| `mcp:*` | write | optional | none |
 
 ### Sources
 
@@ -175,7 +175,7 @@ None.
 | `INPUT_INVALID` | the input does not match the method's schema |
 | `SOURCE_UNKNOWN` | the plugin declares no such source |
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
-| `PERMISSION_DENIED` | the person's grant does not cover the call |
+| `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
 | `PLAN_USED` | the plan was already used by an earlier commit |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |

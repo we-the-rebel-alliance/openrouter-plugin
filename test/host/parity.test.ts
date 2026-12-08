@@ -1,5 +1,5 @@
 /**
- * The remaining capability surface on the real OpenCode 2.4.1 host.
+ * The remaining capability surface on the real OpenCode 2.4.5 host.
  *
  * The contract's `createHost` loads the built entry in the embedded host with two aliases. A status reason is read from
  * OpenCode's own server list, so "OpenCode lists no such server" would mean the per-alias entry was never registered;
@@ -28,7 +28,7 @@ interface ProbeAnswer {
   readonly trust: string
 }
 
-test("status, probe and both per-alias server entries answer on the real 2.4.1 host", async () => {
+test("status, probe and both per-alias server entries answer on the real 2.4.5 host", async () => {
   const project = mkdtempSync(join(tmpdir(), "openrouter-parity-"))
   const environment = ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"] as const
   const saved = new Map(environment.map((key) => [key, process.env[key]]))
@@ -40,7 +40,7 @@ test("status, probe and both per-alias server entries answer on the real 2.4.1 h
 
   const host = await createHost({
     directory: root,
-    version: "2.4.1",
+    version: "2.4.5",
     pluginId: "openrouter",
     options: { accounts: { work: {}, personal: {} } },
     timeoutMs: 30_000,

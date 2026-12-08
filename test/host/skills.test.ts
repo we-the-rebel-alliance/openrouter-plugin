@@ -1,5 +1,5 @@
 /**
- * The packaged skills must load in the real OpenCode 2.4.1 host.
+ * The packaged skills must load in the real OpenCode 2.4.5 host.
  *
  * OpenCode discovers `<project>/skills/` by itself, so this test uses an empty temporary project directory and an
  * isolated `HOME`/`XDG_*`: a skill listed there can only come from the plugin's own `ctx.skill.transform` call. The
@@ -56,7 +56,7 @@ async function until(check: () => Promise<boolean>, timeoutMs = 30_000): Promise
   return false
 }
 
-test("the plugin registers all four packaged skills in the real 2.4.1 host", async () => {
+test("the plugin registers all four packaged skills in the real 2.4.5 host", async () => {
   const expected = packagedSkills()
   assert.deepEqual(
     expected.map((skill) => skill.name),
@@ -81,7 +81,7 @@ test("the plugin registers all four packaged skills in the real 2.4.1 host", asy
     const created = await sdk.OpenCode.create({
       plugins: [plugin],
       config: { directory: project },
-      app: { name: "opencode", version: "2.4.1" },
+      app: { name: "opencode", version: "2.4.5" },
       log: { level: "error", emit: () => undefined },
     })
     host = created

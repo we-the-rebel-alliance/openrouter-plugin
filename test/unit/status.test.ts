@@ -2,8 +2,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { STATUS_SCHEMA, statusAnswer } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { handlersFor } from "../../src/handlers/index.ts"
+import { manifest, version as VERSION } from "../../src/manifest.ts"
 import { entry, run, runtimeFor } from "../support/handlers.ts"
-import { manifest } from "../../src/manifest.ts"
 
 interface Answer {
   readonly name: string
@@ -20,8 +20,8 @@ const status = async (runtime = runtimeFor(), options = {}): Promise<Answer> => 
 test("status names the plugin, its host and both aliases, all ready", async () => {
   const answer = await status()
   assert.equal(answer.name, "openrouter")
-  assert.equal(answer.version, "0.0.0")
-  assert.deepEqual(answer.host, { version: "2.4.1", range: ">=2.4.1 <2.5.0", tested: ["2.4.1"] })
+  assert.equal(answer.version, VERSION)
+  assert.deepEqual(answer.host, { version: "2.4.5", range: ">=2.4.1 <2.5.0", tested: ["2.4.5"] })
   assert.equal(answer.state, "ready")
   assert.deepEqual(
     answer.accounts.map((account) => [account.alias, account.state]),
@@ -38,8 +38,8 @@ test("status is the answer the contract's builder makes from the same inputs", a
   const answer = await status()
   const built = statusAnswer({
     manifest,
-    version: "0.0.0",
-    hostVersion: "2.4.1",
+    version: VERSION,
+    hostVersion: "2.4.5",
     accounts: [
       { alias: "work", state: "ready" },
       { alias: "personal", state: "ready" },

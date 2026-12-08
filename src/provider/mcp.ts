@@ -15,7 +15,7 @@ export const MCP_URL = "https://mcp.openrouter.ai/mcp"
 export type McpStatus = "connected" | "pending" | "disabled" | "failed" | "needs_auth"
 
 /** One server's status: `error` is present when OpenCode reports a failure or a needed sign-in. */
-export interface McpStatusEntry {
+interface McpStatusEntry {
   readonly status: McpStatus
   readonly error?: string | undefined
 }
@@ -27,7 +27,7 @@ export interface McpServerEntry {
 }
 
 /** The part of `ctx.mcp` this module reads: the live server list. `location` is passed through and unused. */
-export interface McpList {
+interface McpList {
   list(): Promise<{ readonly location?: unknown; readonly data: readonly McpServerEntry[] }>
 }
 

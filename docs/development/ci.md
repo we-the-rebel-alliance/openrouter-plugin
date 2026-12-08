@@ -44,6 +44,11 @@ The same commands run locally. See [testing](testing.md) for each suite.
 `actions/deploy-pages`, pinned to a full commit. The deploy job runs only on a push to `master`; a manual run on another
 branch builds and stops. Turning Pages on is a repository setting.
 
+`boxd-public` intercepts TLS, and Node trusts only its bundled roots, so `actions/configure-pages`, `upload-pages-artifact`
+and `deploy-pages` fail with a chain error. The workflow sets `NODE_EXTRA_CA_CERTS` to Ubuntu's own bundle,
+`/etc/ssl/certs/ca-certificates.crt`, which carries the intercepting CA. Only an Ubuntu runner has that file; elsewhere
+the variable names a path Node cannot read and Node ignores it.
+
 Build the site locally with the pinned requirements:
 
 ```sh

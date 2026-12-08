@@ -87,5 +87,5 @@ OAuth; OpenCode keeps the session.
 
 `scripts/build.mjs` bundles `src/index.ts` into `dist/index.js` with esbuild, run as `npm run bundle`. `@opencode/*`
 stays external, because OpenCode provides it; the contract modules are bundled. `dist/index.js` is committed, because a
-git dependency with a build or prepare script cannot be prepared inside OpenCode 2.4.1. CI rebuilds it and fails when the
+git dependency with a build or prepare script cannot be prepared inside OpenCode 2.4.5. CI rebuilds it and fails when the
 committed file is stale (`npm run bundle && git diff --exit-code dist/`). Never edit it by hand.

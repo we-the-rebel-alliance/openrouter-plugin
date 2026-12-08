@@ -28,7 +28,7 @@ process.on("exit", () => rmSync(dataRoot, { recursive: true, force: true }))
 export const OPTIONS = { accounts: { work: {}, personal: {} } } as const
 
 /** The two aliases, in the order the options name them. */
-export function aliases(): readonly AccountProfile[] {
+function aliases(): readonly AccountProfile[] {
   const plan = accountsOf(manifest, OPTIONS)
   if (!plan.ok) throw new Error(plan.problems.join("; "))
   return plan.value.accounts
@@ -40,7 +40,7 @@ export function entry(alias: string, status: McpStatus = "connected", error?: st
 }
 
 /** Both aliases connected: the runtime a happy path uses. */
-export function connected(): readonly McpServerEntry[] {
+function connected(): readonly McpServerEntry[] {
   return [entry("work"), entry("personal")]
 }
 
@@ -58,7 +58,7 @@ export function runtimeFor(entries: readonly McpServerEntry[] = connected(), ove
 }
 
 /** What a test may change about the call: the one piece `register` would fill from the host. */
-export interface CallOptions {
+interface CallOptions {
   /** The agents whose rules no longer match; `{ ok: false, error }` models an unreadable agent list. */
   readonly unguardedAgents?: () => Promise<UnguardedAgentsResult>
 }

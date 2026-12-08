@@ -34,7 +34,7 @@ tools of its own; `status` and `probe` are the plugin's only agent tools.
 | `npm run docs` | regenerates the generated doc sections from the manifest |
 | `python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt && .venv/bin/mkdocs build --strict` | builds the docs site as CI does |
 | `npm run fixtures` | rewrites the synthetic two-alias conformance fixture |
-| `npm run test:pack` | packs the tarball, installs it beside `@opencode/plugin` 2.4.1 and imports `./server`; run `npm run bundle` first |
+| `npm run test:pack` | packs the tarball, installs it beside `@opencode/plugin` 2.4.5 and imports `./server`; run `npm run bundle` first |
 | `npx plugin-kit release <version>` | cuts a local release tag; CI publishes it |
 
 The tests use Node 24's own test runner. `npm run check` bundles before the kit runs, because the pack test and the kit
@@ -89,7 +89,7 @@ dist/index.js             the committed server entry the `./server` export names
 10. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code. Delete
     rather than deprecate.
 11. **One provider endpoint**, named once in `src/provider/`.
-12. **Public OpenCode API only** (`@opencode/plugin` 2.4.1); the kit's forbidden list is final.
+12. **Public OpenCode API only** (`@opencode/plugin` 2.4.5); the kit's forbidden list is final.
 13. **The plugin registers its own skills.** OpenCode does not load a package's `skills/` by itself: `src/skills.ts`
     parses each `skills/<name>/SKILL.md` front matter as YAML, and `setup` calls `registerSkills(context, skills)`. Invalid
     YAML, a missing field, a name that differs from the directory or a description that is empty or only a block marker
@@ -121,7 +121,7 @@ dist/index.js             the committed server entry the `./server` export names
 - `test/unit/skills.test.ts` proves the YAML front-matter parser: `>`, `|`, `>-`, `|-` fold or keep the text, invalid
   YAML and marker-only or missing descriptions refuse `SCHEMA_VIOLATION`, and `registerSkills` adds every skill and
   returns a disposer.
-- `test/host/skills.test.ts` loads the built `dist/index.js` in the embedded `@opencode/sdk` 2.4.1 host, with an empty
+- `test/host/skills.test.ts` loads the built `dist/index.js` in the embedded `@opencode/sdk` 2.4.5 host, with an empty
   temporary project directory and an isolated `HOME`/`XDG_*`, activates the plugin and asserts the four skill ids, names,
   paths, bodies and exact YAML-parsed descriptions (not a marker). It fails when the skill registration or the
   description parse is broken.
@@ -130,7 +130,7 @@ dist/index.js             the committed server entry the `./server` export names
   when `registerOpenRouterAccounts` is removed.
 - `test/pack/pack.test.ts` proves the tarball's file list, its modes, no runtime dependency, no lifecycle script, that
   `./server` is a `Plugin.define` value, and that `dist/index.js` calls `context.skill.transform` directly.
-- `npx plugin-kit check` proves T0, T1 on 2.4.1, the unsupported-host refusal, the accounts cases against the real host,
+- `npx plugin-kit check` proves T0, T1 on 2.4.5, the unsupported-host refusal, the accounts cases against the real host,
   the doc set and the forbidden scan.
 
 ## Docs

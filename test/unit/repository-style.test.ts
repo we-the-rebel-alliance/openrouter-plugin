@@ -62,6 +62,17 @@ function markdownFiles(folder: string): string[] {
   return found
 }
 
+/** Every TypeScript source under a folder, at any depth. */
+function sourceFiles(folder: string): string[] {
+  const found: string[] = []
+  for (const entry of readdirSync(join(root, folder))) {
+    const path = `${folder}/${entry}`
+    if (statSync(join(root, path)).isDirectory()) found.push(...sourceFiles(path))
+    else if (entry.endsWith(".ts")) found.push(path)
+  }
+  return found
+}
+
 /** The pages the style's legacy-word rule covers; a decision record and a font's attribution are not pages. */
 function docsPages(): string[] {
   return markdownFiles("docs").filter((path) => !/^docs\/(?:decisions|adr|adrs|fonts)\//u.test(path))
@@ -82,7 +93,7 @@ type WorkflowJob = {
   }[]
 }
 
-type Workflow = { readonly jobs?: Readonly<Record<string, WorkflowJob>> }
+type Workflow = { readonly jobs?: Readonly<Record<string, WorkflowJob>>; readonly env?: Readonly<Record<string, string>> }
 
 const workflow = (path: string) => parseYaml(read(path)) as Workflow
 
@@ -360,4 +371,95 @@ test("the Release calls the reusable plugin release workflow with contents: writ
   assert.equal(release?.uses, reusable("reusable-plugin-release.yml"))
   assert.equal(release?.with?.runner, "boxd-public")
   assert.equal(release?.permissions?.contents, "write")
+})
+
+test("the Pages workflow trusts the runner's intercepting CA, so configure-pages reaches GitHub", () => {
+  // `boxd-public` intercepts TLS, and Node trusts only its bundled roots. Without the system bundle,
+  // actions/configure-pages and actions/deploy-pages fail with a chain error on every run.
+  const config = workflow(".github/workflows/docs.yml")
+  assert.equal(
+    config.env?.NODE_EXTRA_CA_CERTS,
+    "/etc/ssl/certs/ca-certificates.crt",
+    "docs.yml does not set NODE_EXTRA_CA_CERTS for the Pages jobs",
+  )
+})
+
+test("no page names an OpenCode release but the one the package tests", () => {
+  // `package.json` names the tested release. A page that restates an older one sends a reader to the wrong host, so the
+  // prose reads the version from `package.json` and never states its own.
+  const pkg = JSON.parse(read("package.json")) as {
+    readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } } }
+  }
+  const range = pkg.capabilities.plugin.host.opencode
+  const tested = pkg.capabilities.plugin.host.tested
+  assert.ok(tested.length > 0, "package.json tests no OpenCode release")
+  const claim = /(?:OpenCode|@opencode\/(?:plugin|sdk))[^.\n]{0,48}?(\d+\.\d+\.\d+)/gu
+  const stale: string[] = []
+  for (const path of ["README.md", ...METADATA.filter((file) => existsSync(join(root, file))), ...docsPages()]) {
+    // The supported range is correct wherever a page states it, so it is set aside rather than read as a claim.
+    const text = read(path).replaceAll(range, " ").replaceAll(range.replace(/\s/gu, ""), " ")
+    for (const match of text.matchAll(claim)) {
+      const version = match[1] ?? ""
+      if (!tested.includes(version)) stale.push(`${path}: names OpenCode ${version}`)
+    }
+  }
+  assert.deepEqual(stale, [], `the tested release is ${tested.join(", ")}`)
+})
+
+test("no page restates a contract release the package does not pin", () => {
+  // The pin is `package.json`'s `#v<version>`. A page that quotes another release is a stale copy of the pin.
+  const pin = /plugin-contract\.git#v(\d+\.\d+\.\d+)/u.exec(
+    JSON.parse(read("package.json")).devDependencies["@we-the-rebel-alliance/plugin-contract"],
+  )?.[1]
+  assert.ok(pin !== undefined, "package.json pins no contract release tag")
+  const quoted = /plugin-contract\.git#v(\d+\.\d+\.\d+)/gu
+  const stale: string[] = []
+  for (const path of ["README.md", ...METADATA.filter((file) => existsSync(join(root, file))), ...docsPages()]) {
+    for (const match of read(path).matchAll(quoted)) {
+      if (match[1] !== pin) stale.push(`${path}: quotes contract v${match[1]}`)
+    }
+  }
+  assert.deepEqual(stale, [], `the pinned contract release is v${pin}`)
+})
+
+test("the site loads no script or style from another host, and declares no fence no page uses", () => {
+  // A self-hosted site asks no other host for a font, a script or a style. A custom fence no page uses is dead
+  // configuration that also pulls its renderer from a CDN into every page.
+  const config = parseYaml(read("mkdocs.yml")) as {
+    readonly extra_css?: readonly string[]
+    readonly extra_javascript?: readonly string[]
+    readonly markdown_extensions?: readonly (string | Record<string, { readonly custom_fences?: readonly { readonly name?: string }[] }>)[]
+  }
+  const assets = [...(config.extra_css ?? []), ...(config.extra_javascript ?? [])]
+  assert.ok(assets.length > 0, "the site loads no asset of its own")
+  for (const asset of assets) {
+    assert.doesNotMatch(asset, /^[a-z][a-z0-9+.-]*:/iu, `${asset} comes from another host`)
+    assert.ok(existsSync(join(root, "docs", asset)), `mkdocs.yml loads docs/${asset}, which is absent`)
+  }
+
+  const fences = (config.markdown_extensions ?? []).flatMap((extension) =>
+    typeof extension === "string" ? [] : (Object.values(extension)[0]?.custom_fences ?? []).map((fence) => fence.name ?? ""),
+  )
+  const pages = docsPages().map(read).join("\n")
+  for (const name of fences) {
+    assert.match(pages, new RegExp(`^(?:\`\`\`|~~~)${name}\\s*$`, "mu"), `mkdocs.yml declares the ${name} fence, which no page uses`)
+  }
+})
+
+test("no source exports a name only its own file uses", () => {
+  // Greenfield: a name that no other module reads is dead weight in a greenfield repository. A public constant the
+  // tests read stays, because the tests are another module.
+  const sources = sourceFiles("src")
+  const readers = [...sources, ...sourceFiles("test"), ...sourceFiles("scripts")]
+  const text = new Map(readers.map((path) => [path, read(path)]))
+  const dead: string[] = []
+  for (const path of sources) {
+    for (const match of read(path).matchAll(/^export (?:async )?(?:const|function|interface|type|class) (\w+)/gmu)) {
+      const name = match[1] ?? ""
+      const word = new RegExp(`\\b${name}\\b`, "u")
+      const used = readers.some((other) => other !== path && word.test(text.get(other) ?? ""))
+      if (!used) dead.push(`${path}: ${name}`)
+    }
+  }
+  assert.deepEqual(dead, [], "these names are exported but read nowhere else")
 })

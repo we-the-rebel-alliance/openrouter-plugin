@@ -9,7 +9,7 @@ The tests use Node 24's own test runner. `npm run check` runs the whole gate, an
 | `npm run lint` | `@biomejs/biome` finds no lint problem |
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
 | `npm run bundle` | `dist/index.js` is rebuilt from `src/index.ts` with esbuild; the result is committed |
-| `npm test` | the manifest, accounts, provider, probe, status, skills, fixture and real-host tests pass |
+| `npm test` | the manifest, accounts, provider, probe, status, dependencies, notice, skills, repository style, fixture and real-host tests pass |
 | `npm run test:pack` | the tarball's contents, and that its `./server` entry loads beside `@opencode/plugin` 2.4.5 |
 | `plugin-kit check` | conformance T0 and T1, the generated doc files, the forbidden patterns and no bundled kit |
 | `plugin-kit docs --check` | every generated doc section matches the manifest |

@@ -44,7 +44,7 @@ committed `dist/index.js` is what the tag installs. Only the owner decides a rel
 |---|---|
 | `plugin-contract` as `@we-the-rebel-alliance/plugin-contract` | tag `v0.4.3` in `package.json`; `package-lock.json` pins the resolved commit `a1c2ddc6f4337d061285081cb70a884ce8891f90` |
 | OpenCode's plugin API from `@opencode/plugin` and `@opencode/sdk` | exact version `2.4.5`; the host range is `>=2.4.1 <2.5.0` |
-| OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp` | no version; the plugin reads its 31 tools at runtime |
+| OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp` | no version; the manifest declares its 31 tools |
 
 The plugin has no runtime dependency. Its other dependencies are development tools, each pinned in `package-lock.json`.
 

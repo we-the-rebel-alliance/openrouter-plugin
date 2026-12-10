@@ -366,11 +366,5 @@
   },
   "overrides": {
     "cross-spawn": "^7.1.2"
-  },
-  "keywords": [
-    "opencode",
-    "opencode-plugin",
-    "plugin-contract",
-    "openrouter"
-  ]
+  }
 }

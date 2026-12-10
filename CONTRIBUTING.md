@@ -24,7 +24,7 @@ npm run check
 | `npm run check:brand` | `scripts/check-brand.mjs` finds no product name in a file or a path |
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
 | `npm run bundle` | `dist/index.js` is rebuilt from `src/index.ts` with esbuild; the result is committed |
-| `npm test` | the manifest, accounts, provider, probe, fixture and real-host skills, parity and MCP tests pass |
+| `npm test` | the manifest, accounts, provider, probe, status, dependencies, notice, skills, repository style, fixture and real-host tests pass |
 | `npm run test:pack` | the tarball's contents, and that its `./server` entry loads beside `@opencode/plugin` 2.4.5 |
 | `plugin-kit check` | conformance T0 and T1, the doc file set, the forbidden patterns and no bundled kit |
 | `plugin-kit docs --check` | every generated doc section matches the manifest |
@@ -37,9 +37,9 @@ python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 ```
 
 CI calls the organisation's reusable plugin CI in the `plugin` job and runs the pack test in `pack`; the required `ci`
-job needs both. `dist/index.js` is committed: `npm run bundle` rebuilds it, and CI runs
-`npm run bundle && git diff --exit-code dist/` to fail when the committed bundle is stale. To run `npm run test:pack`
-or the host skills test on its own, run `npm run bundle` first, because both read `dist/`.
+job needs the `plugin`, `pack`, `docs` and `brand` jobs. `dist/index.js` is committed: `npm run bundle` rebuilds it,
+and CI runs `npm run bundle && git diff --exit-code dist/` to fail when the committed bundle is stale. To run
+`npm run test:pack` or the host skills test on its own, run `npm run bundle` first, because both read `dist/`.
 
 ## The contract pin
 

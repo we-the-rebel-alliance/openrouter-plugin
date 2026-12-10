@@ -46,7 +46,7 @@ the contract's `SCHEMA_VIOLATION`. The skill registration is disposed before the
 
 `src/provider/mcp.ts` is the only file that names the vendor URL. It holds:
 
-- `MCP_URL`, the one endpoint, used by `src/accounts.ts` and nowhere else;
+- `MCP_URL`, the one endpoint, read by `serverConfig` in the same file and nowhere else;
 - `serverName` / `serverLabel` / `serverConfig`, the contract's one naming rule, the label `probe` answers and the
   per-alias server config;
 - `signalOf`, the one mapping from OpenCode's MCP status to a contract signal, and `createMcpProvider`, the live read

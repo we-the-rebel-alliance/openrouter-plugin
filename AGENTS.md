@@ -26,7 +26,7 @@ tools of its own; `status` and `probe` are the plugin's only agent tools.
 | Command | Does |
 |---|---|
 | `npm ci --ignore-scripts` | installs the dev tooling; there are no runtime dependencies |
-| `npm run check` | lint, the brand guard, typecheck, bundle, the unit and fixture tests, the pack test, `plugin-kit check` and `plugin-kit docs --check` |
+| `npm run check` | lint, the brand guard, typecheck, bundle, the unit, fixture and host tests, the pack test, `plugin-kit check` and `plugin-kit docs --check` |
 | `npm run lint` | `biome check .`, the repository's lint gate |
 | `npm run check:brand` | `scripts/check-brand.mjs`: no file names another product; `--self-test` proves it fails on a planted name |
 | `npm run bundle` | rebuilds `dist/index.js` with esbuild; the result is committed |
@@ -52,6 +52,8 @@ src/manifest.ts           reads package.json capabilities and checks it with the
 src/skills.ts             parses SKILL.md front matter as YAML; setup registers them with registerSkills
 test/unit/                manifest, accounts, provider mapping, probe, status, account telemetry and the repository style
 test/fixture/             replays fixtures/conformance.json through the handlers
+test/host/                the built entry in the embedded OpenCode 2.4.5 host: skills, MCP servers and parity
+test/support/             the handler runtime and the fixed MCP list the unit and fixture tests share
 test/pack/                the packed tarball and its ./server entry
 skills/                   openrouter, openrouter-evaluate, openrouter-images, openrouter-troubleshoot
 mkdocs.yml                the Material theme and the nav for the docs site
@@ -130,6 +132,15 @@ dist/index.js             the committed server entry the `./server` export names
   when `registerOpenRouterAccounts` is removed.
 - `test/pack/pack.test.ts` proves the tarball's file list, its modes, no runtime dependency, no lifecycle script, that
   `./server` is a `Plugin.define` value, and that `dist/index.js` calls `context.skill.transform` directly.
+- `test/unit/dependencies.test.ts` proves every `cross-spawn` the lockfile resolves is past GHSA-ghv9-86vm-4v8m, and that
+  `package.json` keeps the override that moves it.
+- `test/unit/notice.test.ts` bundles the entry again and proves `NOTICE` names every inlined package and carries its
+  licence verbatim.
+- `test/unit/repository-style.test.ts` proves the README's sections and contract, the MkDocs site and its nav, the
+  self-hosted fonts against their pinned sums, the workflows' jobs, the CI gates and that no source exports a name only
+  its own file reads.
+- `test/host/parity.test.ts` drives the built entry through the contract's `createHost` on 2.4.5 and proves `status`,
+  `probe` and both per-alias server entries answer.
 - `npx plugin-kit check` proves T0, T1 on 2.4.5, the unsupported-host refusal, the accounts cases against the real host,
   the doc set and the forbidden scan.
 

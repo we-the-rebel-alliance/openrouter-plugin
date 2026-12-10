@@ -40,8 +40,8 @@ const HISTORY: readonly (readonly [RegExp, string])[] = [
   [/(?<![\w&])#\d+\b/u, "an issue or pull request number"],
 ]
 
-/** The files the style holds, besides the README and the docs. */
-const METADATA = ["mkdocs.yml", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "package.json"] as const
+/** The files the style holds, besides the README and the docs. The security policy is the organisation's, in `.github`. */
+const METADATA = ["mkdocs.yml", "AGENTS.md", "CONTRIBUTING.md", "package.json"] as const
 
 /** The text a reader meets: fenced code, HTML comments and inline code removed. */
 function prose(text: string): string {

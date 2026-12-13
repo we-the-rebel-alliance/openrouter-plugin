@@ -32,7 +32,7 @@ A release is the tag `v<version>` on a `master` commit whose CI passed. The GitH
 | Artefact | Schema or API version |
 |---|---|
 | `we-the-rebel-alliance-openrouter-plugin-<version>.tgz`, the `npm pack` tarball of `@we-the-rebel-alliance/openrouter-plugin` | capabilities schema version 1; OpenCode's plugin API 2.4.5 (`>=2.4.1 <2.5.0`) |
-| `conformance.json`, from `plugin-kit check --json` | plugin-contract v0.4.3 |
+| `conformance.json`, from `plugin-kit check --json` | plugin-contract v0.5.0 |
 | `SHA256SUMS`, the SHA-256 digest of each artefact above | the `sha256sum` format |
 
 Nothing is published to npm. A consumer pins `github:we-the-rebel-alliance/openrouter-plugin#v<version>`, and the
@@ -42,7 +42,7 @@ committed `dist/index.js` is what the tag installs. Only the owner decides a rel
 
 | What | How it is pinned |
 |---|---|
-| `plugin-contract` as `@we-the-rebel-alliance/plugin-contract` | tag `v0.4.3` in `package.json`; `package-lock.json` pins the resolved commit `a1c2ddc6f4337d061285081cb70a884ce8891f90` |
+| `plugin-contract` as `@we-the-rebel-alliance/plugin-contract` | tag `v0.5.0` in `package.json`; `package-lock.json` pins the resolved commit `998140ecede77730e394dbde4dbdbc5fdb253557` |
 | OpenCode's plugin API from `@opencode/plugin` and `@opencode/sdk` | exact version `2.4.5`; the host range is `>=2.4.1 <2.5.0` |
 | OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp` | no version; the plugin reads its 31 tools at runtime |
 

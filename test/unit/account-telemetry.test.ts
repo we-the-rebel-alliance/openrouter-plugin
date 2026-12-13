@@ -17,7 +17,7 @@ import { callFor, entry, runtimeFor } from "../support/handlers.ts"
 interface EventLine {
   readonly type: string
   readonly source: string
-  readonly data: Readonly<Record<string, { readonly value: unknown }>>
+  readonly data: Readonly<Record<string, unknown>>
 }
 
 /** Every complete line of the plugin's default event log under `home`. */
@@ -52,10 +52,10 @@ test("an account that changes state writes its one event, and a state that repea
   // Both accounts are ready: each is signed in, once.
   await handler.run({}, callFor("work"))
   assert.deepEqual(
-    events(home).map((event) => [event.type, event.data["account"]?.value, event.data["state"]?.value]),
+    events(home).map((event) => [event.type, event.data["account"], event.data["state"]]),
     [
-      ["account.signed_in.v1", "work", "ready"],
-      ["account.signed_in.v1", "personal", "ready"],
+      ["account.signed_in@1", "work", "ready"],
+      ["account.signed_in@1", "personal", "ready"],
     ],
   )
 
@@ -67,11 +67,11 @@ test("an account that changes state writes its one event, and a state that repea
   servers.splice(0, servers.length, entry("work"), entry("personal", "needs_auth", "sign in again"))
   await handler.run({}, callFor("work"))
   assert.deepEqual(
-    events(home).map((event) => [event.type, event.data["account"]?.value, event.data["state"]?.value]),
+    events(home).map((event) => [event.type, event.data["account"], event.data["state"]]),
     [
-      ["account.signed_in.v1", "work", "ready"],
-      ["account.signed_in.v1", "personal", "ready"],
-      ["account.signed_out.v1", "personal", "needs_sign_in"],
+      ["account.signed_in@1", "work", "ready"],
+      ["account.signed_in@1", "personal", "ready"],
+      ["account.signed_out@1", "personal", "needs_sign_in"],
     ],
   )
 })
@@ -83,7 +83,7 @@ test("the event names the plugin and the version it runs as, and carries only ca
 
   for (const event of events(home)) {
     // The source names the plugin, the version it runs as and the deployment the host gives it.
-    assert.equal(event.source, `plugin://openrouter/${VERSION}/local`)
+    assert.equal(event.source, `plugin://openrouter/${VERSION}`)
     // A ready account carries its alias and state as metadata; no owner label, profile or credential reaches the line.
     assert.deepEqual(Object.keys(event.data).sort(), ["account", "state"])
   }

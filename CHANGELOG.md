@@ -1,5 +1,7 @@
 # Changelog
 
+- Unreleased: `plugin-contract` moves to `v0.5.0`, commit `998140ecede77730e394dbde4dbdbc5fdb253557`, passing `{ telemetry: { version } }` to `register(...)`.
+
 ## 0.0.3 (2026-12-08)
 
 Moves the plugin to OpenCode 2.4.5 and plugin-contract v0.4.3. It also ships the `v0.0.0` wave that master carried

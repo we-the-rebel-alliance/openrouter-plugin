@@ -35,7 +35,7 @@ export default Plugin.define({
       accountProblems: accountRegistration.problems,
       provider: createMcpProvider(context.mcp),
     })
-    const registration = await register(context, manifest, handlers)
+    const registration = await register(context, manifest, handlers, { telemetry: { version } })
 
     // The contract's register does not touch skills; this plugin registers its own four, and disposes them first.
     try {

@@ -1,7 +1,7 @@
 /**
  * The pack test: what `npm pack` ships, and that the shipped server entry loads as an OpenCode plugin.
  *
- * It installs the tarball into a throwaway project beside `@opencode/plugin` 2.4.5 and imports the package's `./server`
+ * It installs the tarball into a throwaway project beside `@opencode/plugin` 2.5.1 and imports the package's `./server`
  * export, without running `setup`. `opencode plugin add <local path>` is not tested: OpenCode refuses a local
  * path, so an install is always a tag or a registry specifier.
  */
@@ -102,7 +102,7 @@ test("the packed package has no runtime dependency and no lifecycle script", () 
   }
 })
 
-test("the tarball installs beside @opencode/plugin 2.4.5 and its ./server entry is a Plugin.define value", () => {
+test("the tarball installs beside @opencode/plugin 2.5.1 and its ./server entry is a Plugin.define value", () => {
   const report = packed()
   const project = join(scratch, "project")
   mkdirSync(project, { recursive: true })
@@ -115,7 +115,7 @@ test("the tarball installs beside @opencode/plugin 2.4.5 and its ./server entry 
         type: "module",
         dependencies: {
           "@we-the-rebel-alliance/openrouter-plugin": `file:${join(scratch, report.filename)}`,
-          "@opencode/plugin": "2.4.5",
+          "@opencode/plugin": "2.5.1",
         },
       },
       null,

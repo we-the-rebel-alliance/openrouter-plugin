@@ -17,6 +17,8 @@ import { callFor, entry, runtimeFor } from "../support/handlers.ts"
 interface EventLine {
   readonly type: string
   readonly source: string
+  readonly traceparent?: string
+  readonly tracestate?: string
   readonly data: Readonly<Record<string, unknown>>
 }
 
@@ -86,5 +88,19 @@ test("the event names the plugin and the version it runs as, and carries only ca
     assert.equal(event.source, `plugin://openrouter/${VERSION}`)
     // A ready account carries its alias and state as metadata; no owner label, profile or credential reaches the line.
     assert.deepEqual(Object.keys(event.data).sort(), ["account", "state"])
+  }
+})
+
+test("an account event continues the call's trace instead of starting a root one", async () => {
+  const handler = handlersFor(runtimeFor()).status
+  assert.ok(handler !== undefined)
+  const call = callFor("work")
+  await handler.run({}, call)
+
+  const lines = events(home)
+  assert.ok(lines.length > 0)
+  for (const event of lines) {
+    assert.equal(event.traceparent, call.traceparent, "an account event does not continue the call's trace")
+    assert.equal(event.tracestate, call.tracestate, "an account event does not carry the call's tracestate")
   }
 })

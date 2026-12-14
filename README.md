@@ -1,9 +1,40 @@
 # OpenRouter plugin
 
+<!-- header:start -->
+<!-- header:meta {"title":"OpenRouter","tagline_1":"OpenRouter models and tools in OpenCode.","tagline_2":"Routing, pricing, presets, batches and media.","strip":"plugin-contract \u00b7 MCP \u00b7 OpenMono docs","licence":"MIT","lang":"TypeScript","has_release":true} -->
+
+<div align="center">
+
 [![ci](https://github.com/we-the-rebel-alliance/openrouter-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/openrouter-plugin/actions/workflows/ci.yml)
-[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg?logo=materialformkdocs&logoColor=white)](https://we-the-rebel-alliance.github.io/openrouter-plugin/)
-[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/openrouter-plugin?label=release&logo=github)](https://github.com/we-the-rebel-alliance/openrouter-plugin/releases/latest)
-[![licence](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg)](https://we-the-rebel-alliance.github.io/openrouter-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/openrouter-plugin?include_prereleases&label=release&logo=github)](https://github.com/we-the-rebel-alliance/openrouter-plugin/releases)
+[![licence](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+[![runtime](https://img.shields.io/badge/runtime-TypeScript-orange.svg)](#development)
+
+</div>
+
+```text
+  ___                   ____             _
+ / _ \ _ __   ___ _ __ |  _ \ ___  _   _| |_ ___ _ __
+| | | | '_ \ / _ \ '_ \| |_) / _ \| | | | __/ _ \ '__|
+| |_| | |_) |  __/ | | |  _ < (_) | |_| | ||  __/ |
+ \___/| .__/ \___|_| |_|_| \_\___/ \__,_|\__\___|_|
+      |_|
+
+   OpenRouter models and tools in OpenCode.
+   Routing, pricing, presets, batches and media.
+```
+
+<div align="center">
+
+**OpenRouter models and tools in OpenCode. Routing, pricing, presets, batches and media.**
+plugin-contract · MCP · OpenMono docs
+
+[Docs](https://we-the-rebel-alliance.github.io/openrouter-plugin/) · [Quickstart](#30-second-start) · [Contract](docs/reference/contract.md) · [Development](#development) · [Security](https://github.com/we-the-rebel-alliance/openrouter-plugin/security/policy)
+
+</div>
+
+<!-- header:end -->
 
 OpenRouter's hosted MCP tools for an OpenCode agent. A person signs in to one or more OpenRouter accounts, and their
 agent reads models, prices, credit and generations and sends messages, media and feedback with OpenRouter's own tools,
@@ -23,8 +54,8 @@ documentation. OpenRouter's MCP server holds every credential; the plugin holds 
 
 - **For:** an OpenCode agent whose person uses OpenRouter, to read models, prices, credit and generations and to send messages, media and feedback through OpenRouter's own hosted MCP tools, with one named account per OpenRouter account.
 - **Not for:** OpenRouter's tools and credentials, which OpenRouter's hosted MCP server holds; OpenCode's MCP transport and credential store, which OpenCode holds; the plugin contract, its kit and its conformance suite, which `plugin-contract` holds; another vendor's connector, which its own `<name>-plugin` repository holds; and deployment of an OpenCode host, which `deploy` holds.
-- **Publishes:** the GitHub Release `v<version>` (`v0.0.3` today), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 1 for OpenCode's plugin API 2.4.5 (`>=2.4.1 <2.5.0`), `conformance.json` from `plugin-kit check --json` on plugin-contract v0.5.0, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
-- **Consumes:** `plugin-contract` v0.5.0 as `@we-the-rebel-alliance/plugin-contract`, with `package-lock.json` pinning the resolved commit `998140ecede77730e394dbde4dbdbc5fdb253557`; OpenCode's plugin API 2.4.5 from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose 31 tools it reads at runtime and which carries no version.
+- **Publishes:** the GitHub Release `v<version>` (`v0.0.4` today), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 1 for OpenCode's plugin API 2.5.1 (`>=2.4.5 <2.6.0`), `conformance.json` from `plugin-kit check --json` on plugin-contract v0.6.0, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
+- **Consumes:** `plugin-contract` v0.6.0 as `@we-the-rebel-alliance/plugin-contract`, with `package-lock.json` pinning the resolved commit `b3af392c48abf670a85706b13230af0db119d63e`; OpenCode's plugin API 2.5.1 from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose 31 tools it reads at runtime and which carries no version.
 - **Run by:** the OpenCode hosts that install it: the managed OpenCode host and a person's own OpenCode; `deploy` does not run it.
 
 ## Highlights
@@ -46,7 +77,7 @@ documentation. OpenRouter's MCP server holds every credential; the plugin holds 
 
 ```sh
 # Install the plugin, then restart OpenCode.
-opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.3
+opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.4
 ```
 
 Sign in to the `openrouter` MCP server through OpenCode, then ask the agent for `tools.openrouter.status`, or call
@@ -177,7 +208,7 @@ None.
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
 | `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
-| `PLAN_USED` | the plan was already used by an earlier commit |
+| `PLAN_USED` | the plan is already in flight or failed after starting |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
 | `HOST_UNTESTED` | OpenCode is outside the plugin's tested range |
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |

@@ -19,7 +19,7 @@ its own methods, and the access rules inserted into every agent. This repository
 ## The call path
 
 1. OpenCode loads `dist/index.js` through the package's `./server` export and calls `setup(ctx)`.
-2. `assertHost` refuses an OpenCode release outside `>=2.4.1 <2.5.0`, unless `allowUntestedHost` is set.
+2. `assertHost` refuses an OpenCode release outside `>=2.4.5 <2.6.0`, unless `allowUntestedHost` is set.
 3. `src/accounts.ts` adds one MCP server per alias through `ctx.mcp.transform`, named `openrouter` or
    `openrouter-<alias>`, each with its own OAuth. The server config carries no display field: OpenCode's MCP config has
    none, so `probe` supplies the label.
@@ -87,5 +87,5 @@ OAuth; OpenCode keeps the session.
 
 `scripts/build.mjs` bundles `src/index.ts` into `dist/index.js` with esbuild, run as `npm run bundle`. `@opencode/*`
 stays external, because OpenCode provides it; the contract modules are bundled. `dist/index.js` is committed, because a
-git dependency with a build or prepare script cannot be prepared inside OpenCode 2.4.5. CI rebuilds it and fails when the
+git dependency with a build or prepare script cannot be prepared inside OpenCode 2.5.1. CI rebuilds it and fails when the
 committed file is stale (`npm run bundle && git diff --exit-code dist/`). Never edit it by hand.

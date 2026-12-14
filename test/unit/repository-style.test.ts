@@ -97,11 +97,12 @@ type Workflow = { readonly jobs?: Readonly<Record<string, WorkflowJob>>; readonl
 
 const workflow = (path: string) => parseYaml(read(path)) as Workflow
 
-/** The reviewed commit of the organisation's .github repository that every reusable workflow is pinned to. */
-const REUSABLE_COMMIT = "9845d9676dc7424f09171cec82ebefa97e77b88a"
+/** The reviewed commit of the organisation's .github repository that the release workflow is pinned to. */
+const RELEASE_COMMIT = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
 
-/** The caller's `uses:` for one of the organisation's reusable workflows. */
-const reusable = (name: string) => `we-the-rebel-alliance/.github/.github/workflows/${name}@${REUSABLE_COMMIT}`
+/** The caller's `uses:` for one of the organisation's reusable workflows, at `master` unless it is the release. */
+const reusable = (name: string) =>
+  `we-the-rebel-alliance/.github/.github/workflows/${name}@${name === "reusable-plugin-release.yml" ? RELEASE_COMMIT : "master"}`
 
 test("the README is titled with the product's name, not a package", () => {
   const title = /^#\s+(.+)$/mu.exec(prose(read("README.md")))?.[1]?.trim()
@@ -136,7 +137,8 @@ test("the docs site states the contract in full, under Reference", () => {
 })
 
 test("the README says nothing that happened", () => {
-  const text = prose(read("README.md"))
+  // A link target is not prose: the managed header links `#30-second-start`, which is an anchor, not issue 30.
+  const text = prose(read("README.md")).replace(/\]\([^)\s]+\)/gu, "]")
   for (const [pattern, what] of HISTORY) assert.doesNotMatch(text, pattern, `the README names ${what}`)
 })
 
@@ -150,6 +152,31 @@ test("every install line pins the tag of the package's own version", () => {
   )
   assert.ok(pins.length > 0, "no page pins the released tag a consumer installs")
   for (const { path, pin } of pins) assert.equal(pin, version, `${path} pins v${pin}, but the package is ${version}`)
+})
+
+test("the package names its release, its host range and its contract pin", () => {
+  const pkg = JSON.parse(read("package.json")) as {
+    readonly version: string
+    readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } } }
+    readonly devDependencies: Readonly<Record<string, string>>
+  }
+  assert.equal(pkg.version, "0.0.4", "the package version")
+  assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] }, "the host range")
+  const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0"
+  assert.equal(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"], contract, "the contract pin")
+  for (const name of ["@opencode/plugin", "@opencode/sdk"]) assert.equal(pkg.devDependencies[name], "2.5.1", name)
+
+  const lock = JSON.parse(read("package-lock.json")) as {
+    readonly packages: Record<string, { readonly version?: string; readonly resolved?: string }>
+  }
+  const pinned = lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"]
+  assert.equal(pinned?.version, "0.6.0", "the lockfile contract version")
+  assert.equal(
+    pinned?.resolved,
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#b3af392c48abf670a85706b13230af0db119d63e",
+    "the lockfile contract commit",
+  )
+  assert.doesNotMatch(read("package-lock.json"), /git\+ssh:/u, "the lockfile resolves a dependency over ssh")
 })
 
 test("every relative link in the README and the docs resolves", () => {
@@ -260,12 +287,21 @@ test("the errors reference carries the generated table the README carries", () =
   assert.equal(generated(read("docs/reference/errors.md")), generated(read("README.md")))
 })
 
-test("the reusable plugin CI runs the code gate, the docs, actionlint and the install smoke test", () => {
+test("the reusable plugin CI runs the code gate, the docs, actionlint and the 2.5.1 install smoke test", () => {
   const plugin = workflow(".github/workflows/ci.yml").jobs?.plugin
   assert.ok(plugin, "ci.yml has no plugin job")
   assert.equal(plugin?.uses, reusable("reusable-plugin-ci.yml"))
   assert.equal(plugin?.with?.runner, "boxd-public")
   assert.equal(plugin?.with?.install, true)
+  assert.equal(plugin?.with?.["opencode-version"], "2.5.1")
+})
+
+test("the repository check runs the organisation's standard for a plugin", () => {
+  const repoCheck = workflow(".github/workflows/ci.yml").jobs?.["repo-check"]
+  assert.ok(repoCheck, "ci.yml has no repo-check job")
+  assert.equal(repoCheck?.uses, reusable("reusable-repository-check.yml"))
+  assert.equal(repoCheck?.with?.runner, "boxd-public")
+  assert.equal(repoCheck?.with?.kind, "plugin")
 })
 
 test("the pack test stays a job of its own, because the reusable check does not run it", () => {
@@ -332,6 +368,7 @@ test("the required check is named ci, and it fails when a job above it does", ()
   assert.ok(needs.includes("pack"), "the ci job does not need the pack job")
   assert.ok(needs.includes("docs"), "the ci job does not need the docs job")
   assert.ok(needs.includes("brand"), "the ci job does not need the brand job")
+  assert.ok(needs.includes("repo-check"), "the ci job does not need the repository check")
   assert.match(ci?.if ?? "", /always\(\)/u, "the ci job does not run when a job above it failed")
   assert.ok(
     ci?.steps?.some((step) => step.env?.RESULTS?.includes("needs.*.result")),

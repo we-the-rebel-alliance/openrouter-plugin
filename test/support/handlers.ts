@@ -49,7 +49,7 @@ export function runtimeFor(entries: readonly McpServerEntry[] = connected(), ove
   return {
     manifest,
     version,
-    hostVersion: "2.4.5",
+    hostVersion: "2.5.1",
     accounts: aliases(),
     accountProblems: [],
     provider: createMcpProvider({ list: async () => ({ location: { directory: "/tmp/openrouter-plugin" }, data: [...entries] }) }),
@@ -75,6 +75,7 @@ export function callFor(account: string, options: CallOptions = {}): MethodCall 
     progress: async () => undefined,
     account,
     traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+    tracestate: "openrouter=test",
     bus,
     unguardedAgents: options.unguardedAgents ?? (async () => ({ ok: true, agents: [] })),
     door: "tool",

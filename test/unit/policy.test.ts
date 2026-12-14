@@ -10,8 +10,8 @@ import { test } from "node:test"
 import { evaluate, rulesFor, toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
 import { manifest } from "../../src/manifest.ts"
 
-/** The aliases the fixture and the T1 host use, so every per-alias rule is generated. */
-const ALIASES = ["work", "personal"] as const
+/** The aliases the fixture and the T1 host use, including the default account. */
+const ALIASES = ["default", "work", "personal"] as const
 
 test("the manifest declares send-feedback as a send that asks first", () => {
   assert.deepEqual(manifest.methods["mcp:send-feedback"], {
@@ -22,23 +22,35 @@ test("the manifest declares send-feedback as a send that asks first", () => {
   })
 })
 
-test("send-feedback asks under access all for the default account and every alias", () => {
-  const rules = rulesFor(manifest, "all", ALIASES)
-  for (const server of ["openrouter", "openrouter-work", "openrouter-personal"]) {
-    const effect = evaluate(rules, toolAction(server, "send-feedback"))
-    assert.equal(effect, "ask", `${server}_send-feedback runs as ${effect} at access all, and must ask`)
+test("send-feedback emits an explicit ask rule after the wildcard under access all and ask-changes, and deny under read-only", () => {
+  const cases = [
+    ["all", "ask"],
+    ["ask-changes", "ask"],
+    ["read-only", "deny"],
+  ] as const
+
+  for (const [level, expected] of cases) {
+    const defaultRules = rulesFor(manifest, level)
+    const defaultRule = defaultRules.find((rule) => rule.action === toolAction("openrouter", "send-feedback"))
+    assert.deepEqual(defaultRule, { action: "openrouter_send-feedback", resource: "*", effect: expected })
+    assert.equal(evaluate(defaultRules, toolAction("openrouter", "send-feedback")), expected)
+
+    const rules = rulesFor(manifest, level, ALIASES)
+    for (const server of ["openrouter", "openrouter-work", "openrouter-personal"]) {
+      const wildcardIndex = rules.findIndex((rule) => rule.action === toolAction(server, "*"))
+      const specificIndex = rules.findIndex((rule) => rule.action === toolAction(server, "send-feedback"))
+      assert.ok(wildcardIndex >= 0, `${server}_* wildcard rule missing at ${level}`)
+      assert.ok(specificIndex > wildcardIndex, `${server}_send-feedback must appear after ${server}_* at ${level}`)
+      assert.deepEqual(rules[specificIndex], { action: `${server}_send-feedback`, resource: "*", effect: expected })
+      assert.equal(evaluate(rules, toolAction(server, "send-feedback")), expected)
+    }
   }
 })
 
-test("the ask survives the mcp wildcard, because a specific rule comes after it", () => {
-  const rules = rulesFor(manifest, "all", ALIASES)
-  // A tool OpenRouter adds later is written `mcp:*` with `effect: "ask"`; the reviewed row must not be widened by it.
-  assert.equal(evaluate(rules, toolAction("openrouter-work", "send-feedback")), "ask")
-  assert.equal(evaluate(rules, toolAction("openrouter-work", "a-tool-added-later")), "ask")
-})
-
-test("a read still runs under access all, so the ask fences only the send", () => {
-  const rules = rulesFor(manifest, "all", ALIASES)
-  assert.equal(evaluate(rules, toolAction("openrouter-work", "list-models")), "allow")
-  assert.equal(evaluate(rules, toolAction("openrouter-work", "send-message")), "ask")
+test("a read still runs under access all and ask-changes, so the ask fences only the send", () => {
+  for (const level of ["all", "ask-changes"] as const) {
+    const rules = rulesFor(manifest, level, ALIASES)
+    assert.equal(evaluate(rules, toolAction("openrouter-work", "list-models")), "allow")
+    assert.equal(evaluate(rules, toolAction("openrouter-work", "a-tool-added-later")), "ask")
+  }
 })

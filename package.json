@@ -81,12 +81,75 @@
         },
         "accounts": {
           "type": "object",
-          "description": "One empty profile per account alias; the alias is the setting.",
+          "description": "One profile per account alias; empty uses OpenCode sign-in, or configure credential, apiKeyEnv or oauth.",
           "additionalProperties": {
             "type": "object",
-            "properties": {},
+            "properties": {
+              "credential": {
+                "type": "object",
+                "description": "Long-lived OpenRouter API key descriptor ({ kind: \"env\", name } or { kind: \"pasted\", value }) that survives VM hibernation.",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "env",
+                      "pasted"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "apiKeyEnv": {
+                "type": "string",
+                "description": "Environment variable carrying an OpenRouter API key for long-lived auth without OAuth expiry."
+              },
+              "oauth": {
+                "type": "object",
+                "description": "Per-alias OAuth redirect and metadata overrides for remote or hosted OpenCode instances.",
+                "properties": {
+                  "redirect_uri": {
+                    "type": "string"
+                  },
+                  "callback_port": {
+                    "type": "integer"
+                  },
+                  "auth_server_metadata_url": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
             "additionalProperties": false
           }
+        },
+        "oauth": {
+          "type": "object",
+          "description": "Default OAuth redirect and metadata overrides for remote or hosted OpenCode instances.",
+          "properties": {
+            "redirect_uri": {
+              "type": "string",
+              "description": "A hosted https: or loopback http: OAuth redirect URL."
+            },
+            "callback_port": {
+              "type": "integer",
+              "description": "The local port a proxy forwards an https: redirect to; set only with an https: redirect_uri."
+            },
+            "auth_server_metadata_url": {
+              "type": "string",
+              "description": "An https: OAuth authorization-server metadata URL to read instead of OpenRouter's discovery."
+            }
+          },
+          "additionalProperties": false
         },
         "allowUntestedHost": {
           "type": "boolean",

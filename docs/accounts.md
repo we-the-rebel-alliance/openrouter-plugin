@@ -5,17 +5,30 @@ Several aliases at once, each signed in separately.
 <!-- generated:accounts -->
 Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 
-The profile has no fields.
+| Field | Type | Required |
+|---|---|---|
+| `credential` | object | no |
+| `apiKeyEnv` | string | no |
+| `oauth` | object | no |
 <!-- /generated:accounts -->
 
 ## Sign in
 
-The mechanism is `mcp`: OpenRouter's hosted MCP server holds the credentials. OpenCode adds one server per alias, named
-`openrouter` for `default` and `openrouter-work` / `openrouter-personal` for the other aliases, each pointing at
-`https://mcp.openrouter.ai/mcp`. Every server has its own OAuth, so two aliases are two independent sessions. Sign in
-through OpenCode's MCP sign-in, once per alias.
+The mechanism is `mcp`: OpenRouter's hosted MCP server holds the account session. OpenCode adds one server per alias,
+named `openrouter` for `default` and `openrouter-work` / `openrouter-personal` for the other aliases, each pointing at
+`https://mcp.openrouter.ai/mcp`.
 
-The plugin stores no credential and has no per-alias setting. The alias is the account.
+OpenRouter's browser OAuth flow issues a dedicated 7-day key with no refresh token. For environments that stay hibernated
+for weeks without re-authenticating, two long-lived API-key paths are available:
+
+- **In `/connect`:** choose **OpenRouter API key (does not expire)** on any OAuth alias and paste an OpenRouter API key
+  (`sk-or-v1-…`). OpenCode keeps it with `expires: 0`, so it remains valid across VM hibernation.
+- **In plugin options:** set `accounts.<alias>.credential` (`{ "kind": "env", "name": "OPENROUTER_API_KEY" }` or
+  `{ "kind": "pasted", "value": "…" }`) or `accounts.<alias>.apiKeyEnv`. That registers the alias with `oauth: false` and
+  a Bearer `Authorization` header.
+
+For remote or hosted OpenCode instances that use browser OAuth, set `oauth.redirect_uri` (with `oauth.callback_port`
+for `https:`) or `oauth.auth_server_metadata_url`, globally or per alias under `accounts.<alias>.oauth`.
 
 ## Picking an account
 

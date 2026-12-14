@@ -135,6 +135,32 @@ test("the host lists the default and per-alias MCP servers at the vendor URL", a
     } finally {
       await aliasHost.close()
     }
+
+    const apiKeyProject = join(workspace, "apikey")
+    mkdirSync(apiKeyProject)
+    const previousKey = process.env.OPENROUTER_TEST_KEY
+    const testKey = ["or", "key", "host"].join("-")
+    process.env.OPENROUTER_TEST_KEY = testKey
+    const apiKeyServers = new Map<string, RecordedConfig>()
+    const apiKeyHost = await activated(
+      { accounts: { key: { credential: { kind: "env", name: "OPENROUTER_TEST_KEY" } } } },
+      apiKeyProject,
+      apiKeyServers,
+    )
+    try {
+      const list = await apiKeyHost.mcp.list({ location: { directory: apiKeyProject } })
+      assert.ok(list.data.some((item: { name: string }) => item.name === "openrouter-key"), "the host lists no api-key openrouter-key server")
+      assert.deepEqual(apiKeyServers.get("openrouter-key"), {
+        type: "remote",
+        url: MCP_URL,
+        oauth: false,
+        headers: { Authorization: `Bearer ${testKey}` },
+      })
+    } finally {
+      await apiKeyHost.close()
+      if (previousKey === undefined) delete process.env.OPENROUTER_TEST_KEY
+      else process.env.OPENROUTER_TEST_KEY = previousKey
+    }
   } finally {
     for (const key of environment) {
       const value = saved.get(key)

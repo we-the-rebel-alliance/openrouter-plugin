@@ -2,14 +2,28 @@
  * The provider: OpenRouter's hosted MCP server.
  *
  * OpenRouter owns every tool and every credential here. This module names the one URL, builds the server entry for an
- * account alias, and reads what OpenCode says about those servers. It never calls OpenRouter itself: an MCP tool runs
- * inside the server OpenCode signed in to.
+ * account alias (either OpenCode-managed OAuth, with optional remote redirect/metadata overrides, or a long-lived
+ * OpenRouter API key header), and reads what OpenCode says about those servers. It never calls OpenRouter itself: an
+ * MCP tool runs inside the server OpenCode connects to.
  */
 import { accountLabel, accountName, redactReason, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { manifest } from "../manifest.ts"
 
 /** The vendor's hosted MCP server. This is the one place the URL is named. */
 export const MCP_URL = "https://mcp.openrouter.ai/mcp"
+
+/** Optional OAuth settings for remote or hosted OpenCode instances. */
+export interface OAuthOverrides {
+  readonly redirectUri?: string
+  readonly callbackPort?: number
+  readonly authServerMetadataUrl?: string
+}
+
+/** Per-alias server auth input: either an OpenRouter API key or OAuth overrides. */
+interface ServerConfigOptions {
+  readonly apiKey?: string
+  readonly oauth?: OAuthOverrides
+}
 
 /** OpenCode's state for one MCP server, as `ctx.mcp.list()` reports it. */
 export type McpStatus = "connected" | "pending" | "disabled" | "failed" | "needs_auth"
@@ -24,6 +38,7 @@ interface McpStatusEntry {
 export interface McpServerEntry {
   readonly name: string
   readonly status: McpStatusEntry
+  readonly integrationID?: string | undefined
 }
 
 /** The part of `ctx.mcp` this module reads: the live server list. `location` is passed through and unused. */
@@ -41,9 +56,29 @@ export function serverLabel(alias: string): string {
   return accountLabel(manifest.plugin.title, alias)
 }
 
-/** The vendor server every alias signs in to. Each alias is its own server, so each has its own OAuth. */
-export function serverConfig(): Readonly<Record<string, unknown>> {
-  return { type: "remote", url: MCP_URL, oauth: {} }
+/**
+ * The vendor server for one alias.
+ *
+ * When `apiKey` is provided, configures `oauth: false` with a static `Authorization: Bearer` header so the connection
+ * survives multi-week VM hibernation without 7-day OAuth expiry. Otherwise configures OpenCode-managed OAuth with any
+ * redirect or metadata overrides.
+ */
+export function serverConfig(options: ServerConfigOptions = {}): Readonly<Record<string, unknown>> {
+  if (options.apiKey !== undefined) {
+    return {
+      type: "remote",
+      url: MCP_URL,
+      oauth: false,
+      headers: { Authorization: `Bearer ${options.apiKey}` },
+    }
+  }
+  const overrides = options.oauth
+  const oauth: Record<string, unknown> = {
+    ...(overrides?.redirectUri === undefined ? {} : { redirect_uri: overrides.redirectUri }),
+    ...(overrides?.callbackPort === undefined ? {} : { callback_port: overrides.callbackPort }),
+    ...(overrides?.authServerMetadataUrl === undefined ? {} : { auth_server_metadata_url: overrides.authServerMetadataUrl }),
+  }
+  return { type: "remote", url: MCP_URL, oauth }
 }
 
 /** The contract's signal for one server entry, or for an alias OpenCode does not list. */

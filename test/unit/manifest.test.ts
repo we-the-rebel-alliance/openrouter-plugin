@@ -69,7 +69,7 @@ test("the identity names OpenRouter, its domain and its three icons", () => {
     manifest.plugin.icons.map((icon) => icon.src),
     ["assets/icon.svg", "assets/icon-128.png", "assets/icon-256.png"],
   )
-  assert.deepEqual(manifest.plugin.host, { opencode: ">=2.4.1 <2.5.0", tested: ["2.4.5"] })
+  assert.deepEqual(manifest.plugin.host, { opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
 })
 
 test("an account is an alias with an empty profile, held by the vendor's MCP server", () => {

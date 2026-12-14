@@ -42,7 +42,10 @@ export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTel
       }
 
       const accounts = accountStatuses(runtime.accounts, signals)
-      accountEvents.record(accounts)
+      accountEvents.record(accounts, {
+        traceparent: call.traceparent,
+        ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
+      })
       return statusAnswer({
         manifest: runtime.manifest,
         version: runtime.version,

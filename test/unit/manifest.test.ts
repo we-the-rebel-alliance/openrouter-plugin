@@ -72,19 +72,17 @@ test("the identity names OpenRouter, its domain and its three icons", () => {
   assert.deepEqual(manifest.plugin.host, { opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
 })
 
-test("an account is an alias with an empty profile, held by the vendor's MCP server", () => {
+test("accounts support empty profiles as well as optional credential, apiKeyEnv and oauth settings", () => {
   assert.deepEqual(manifest.accounts, {
     via: "mcp",
     profile: { $ref: "#/options/properties/accounts/additionalProperties" },
     owner: "mcp",
   })
   const properties = (manifest.options as { readonly properties: Record<string, unknown> }).properties
-  assert.deepEqual(Object.keys(properties).sort(), ["access", "accounts", "allowUntestedHost"])
-  assert.deepEqual(properties.accounts, {
-    type: "object",
-    description: "One empty profile per account alias; the alias is the setting.",
-    additionalProperties: { type: "object", properties: {}, additionalProperties: false },
-  })
+  assert.deepEqual(Object.keys(properties).sort(), ["access", "accounts", "allowUntestedHost", "oauth"])
+  const accounts = properties.accounts as { readonly additionalProperties: { readonly properties: Record<string, unknown>; readonly additionalProperties: boolean } }
+  assert.equal(accounts.additionalProperties.additionalProperties, false)
+  assert.deepEqual(Object.keys(accounts.additionalProperties.properties).sort(), ["apiKeyEnv", "credential", "oauth"])
   assert.deepEqual(properties.access, {
     type: "string",
     enum: ["all", "ask-changes", "read-only"],

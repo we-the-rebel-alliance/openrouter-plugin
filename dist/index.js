@@ -22251,8 +22251,22 @@ function serverName(alias) {
 function serverLabel(alias) {
   return accountLabel(manifest.plugin.title, alias);
 }
-function serverConfig() {
-  return { type: "remote", url: MCP_URL, oauth: {} };
+function serverConfig(options = {}) {
+  if (options.apiKey !== void 0) {
+    return {
+      type: "remote",
+      url: MCP_URL,
+      oauth: false,
+      headers: { Authorization: `Bearer ${options.apiKey}` }
+    };
+  }
+  const overrides = options.oauth;
+  const oauth = {
+    ...overrides?.redirectUri === void 0 ? {} : { redirect_uri: overrides.redirectUri },
+    ...overrides?.callbackPort === void 0 ? {} : { callback_port: overrides.callbackPort },
+    ...overrides?.authServerMetadataUrl === void 0 ? {} : { auth_server_metadata_url: overrides.authServerMetadataUrl }
+  };
+  return { type: "remote", url: MCP_URL, oauth };
 }
 function signalOf(entry) {
   if (entry === void 0) return { state: "error", reason: "OpenCode lists no such server" };
@@ -22295,12 +22309,325 @@ function createMcpProvider(mcp) {
 }
 
 // src/accounts.ts
-function registerOpenRouterAccounts(context, manifest2, options) {
-  return registerAccounts(context, {
-    manifest: manifest2,
-    options,
-    server: () => serverConfig()
+var API_KEY_METHOD_ID = "openrouter-api-key";
+var ENV_NAME = /^[A-Z_][A-Z0-9_]*$/;
+var OAUTH_KEYS = /* @__PURE__ */ new Set(["redirect_uri", "callback_port", "auth_server_metadata_url"]);
+var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1", "[::1]", "localhost"]);
+var MAX_METADATA_URL_LENGTH = 2048;
+var STARTUP_POLL_MS = 250;
+var STARTUP_WINDOW_MS = 1e4;
+var RESUBSCRIBE_MS = 5e3;
+var plain7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isPort = (value) => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 65535;
+function invalidOption(field, detail2, next) {
+  return new Error(`OPTIONS_INVALID: ${field} ${detail2}. Next step: ${next}`);
+}
+function redirectProblem(value) {
+  let url2;
+  try {
+    url2 = new URL(value);
+  } catch {
+    return "must be a valid URL";
+  }
+  if (url2.protocol !== "http:" && url2.protocol !== "https:") return "must use http: or https:";
+  if (url2.protocol === "http:" && !LOOPBACK_HOSTS.has(url2.hostname)) {
+    return "must use localhost, 127.0.0.1 or [::1] with http:";
+  }
+  if (url2.protocol === "http:" && url2.port === "") return "must include an explicit port with http:";
+  if (url2.username !== "" || url2.password !== "") return "must not include credentials";
+  if (value.includes("?") || value.includes("#")) return "must not include a query or fragment";
+  return void 0;
+}
+function metadataUrlProblem(value) {
+  if (value.length > MAX_METADATA_URL_LENGTH) return `must be at most ${MAX_METADATA_URL_LENGTH} characters`;
+  let url2;
+  try {
+    url2 = new URL(value);
+  } catch {
+    return "must be a valid URL";
+  }
+  if (url2.protocol !== "https:") return "must use https:";
+  if (url2.username !== "" || url2.password !== "") return "must not include credentials";
+  if (value.includes("#")) return "must not include a fragment";
+  return void 0;
+}
+function parseOAuthOverrides(raw, prefix, checkConsistency) {
+  if (raw === void 0) return void 0;
+  if (!plain7(raw)) throw invalidOption(prefix, "is not an object", `Set ${prefix} to an object such as { "redirect_uri": "https://..." }.`);
+  for (const key of Object.keys(raw)) {
+    if (!OAUTH_KEYS.has(key)) throw invalidOption(`${prefix}.${key}`, "is not an oauth option", "Remove it. Supported keys are redirect_uri, callback_port, auth_server_metadata_url.");
+  }
+  const redirectUriRaw = raw.redirect_uri;
+  let redirectUri;
+  if (redirectUriRaw !== void 0) {
+    if (typeof redirectUriRaw !== "string") throw invalidOption(`${prefix}.redirect_uri`, "must be a string", "Set redirect_uri to a valid https: or loopback http: URL.");
+    const trimmed = redirectUriRaw.trim();
+    const problem = redirectProblem(trimmed);
+    if (problem !== void 0) throw invalidOption(`${prefix}.redirect_uri`, problem, "Use an https: redirect URL with callback_port, or a loopback http: URL with a port.");
+    redirectUri = trimmed;
+  }
+  const callbackPortRaw = raw.callback_port;
+  let callbackPort;
+  if (callbackPortRaw !== void 0) {
+    if (!isPort(callbackPortRaw)) throw invalidOption(`${prefix}.callback_port`, "must be a whole number from 1 to 65535", "Set callback_port to the local port that receives the forwarded callback.");
+    callbackPort = callbackPortRaw;
+  }
+  const metadataRaw = raw.auth_server_metadata_url;
+  let authServerMetadataUrl;
+  if (metadataRaw !== void 0) {
+    if (typeof metadataRaw !== "string") throw invalidOption(`${prefix}.auth_server_metadata_url`, "must be a string", "Set auth_server_metadata_url to an https: OAuth metadata URL.");
+    const trimmed = metadataRaw.trim();
+    const problem = metadataUrlProblem(trimmed);
+    if (problem !== void 0) throw invalidOption(`${prefix}.auth_server_metadata_url`, problem, "Set auth_server_metadata_url to a valid https: URL.");
+    authServerMetadataUrl = trimmed;
+  }
+  if (checkConsistency) checkMergedOAuth(redirectUri, callbackPort, prefix);
+  return {
+    ...redirectUri === void 0 ? {} : { redirectUri },
+    ...callbackPort === void 0 ? {} : { callbackPort },
+    ...authServerMetadataUrl === void 0 ? {} : { authServerMetadataUrl }
+  };
+}
+function checkMergedOAuth(redirectUri, callbackPort, prefix) {
+  if (redirectUri === void 0) return;
+  const hosted = new URL(redirectUri).protocol === "https:";
+  if (hosted && callbackPort === void 0) {
+    throw invalidOption(`${prefix}.callback_port`, "must be set with an https: redirect_uri", "Set callback_port to the local port your proxy forwards the redirect to.");
+  }
+  if (!hosted && callbackPort !== void 0) {
+    throw invalidOption(`${prefix}.callback_port`, "applies only to an https: redirect_uri", "Remove callback_port: a loopback redirect already names its port.");
+  }
+}
+function readOpenRouterOptions(options = {}) {
+  const oauth = parseOAuthOverrides(options.oauth, "options.oauth", true);
+  return { ...oauth === void 0 ? {} : { oauth } };
+}
+function resolveAliasApiKey(profile, env) {
+  const fields = profile.profile ?? {};
+  const hasCredential = fields.credential !== void 0;
+  const hasApiKeyEnv = fields.apiKeyEnv !== void 0;
+  const hasOAuth = fields.oauth !== void 0;
+  if (hasOAuth && (hasCredential || hasApiKeyEnv)) {
+    throw invalidOption(
+      `options.accounts.${profile.alias}`,
+      "cannot set both oauth overrides and an API key credential",
+      "Keep either credential/apiKeyEnv for API-key auth or oauth for browser OAuth."
+    );
+  }
+  if (hasCredential) {
+    const resolved = resolveCredential(profile, env);
+    if (!resolved.ok) {
+      return { kind: "problem", message: resolved.problems[0] ?? `accounts.${profile.alias}.credential is invalid` };
+    }
+    if (resolved.value !== void 0) {
+      return { kind: "key", secret: resolved.value.secret };
+    }
+  }
+  if (hasApiKeyEnv) {
+    const rawVar = fields.apiKeyEnv;
+    const name = typeof rawVar === "string" ? rawVar.trim() : "";
+    if (!ENV_NAME.test(name)) {
+      throw invalidOption(
+        `options.accounts.${profile.alias}.apiKeyEnv`,
+        "must be an environment variable name",
+        "Set apiKeyEnv to a variable name such as OPENROUTER_API_KEY, never to the key itself."
+      );
+    }
+    const secret = env[name]?.trim();
+    if (secret === void 0 || secret === "") {
+      return {
+        kind: "problem",
+        message: `NEEDS_SIGN_IN: ${profile.alias} requires environment variable ${name}. Next step: Set ${name} to an OpenRouter API key (sk-or-v1-...) and restart OpenCode.`
+      };
+    }
+    return { kind: "key", secret };
+  }
+  return { kind: "none" };
+}
+function mergeOAuth(globalOAuth, aliasOAuth, alias) {
+  if (globalOAuth === void 0 && aliasOAuth === void 0) return void 0;
+  const redirectUri = aliasOAuth?.redirectUri ?? globalOAuth?.redirectUri;
+  const authServerMetadataUrl = aliasOAuth?.authServerMetadataUrl ?? globalOAuth?.authServerMetadataUrl;
+  let callbackPort;
+  if (aliasOAuth?.callbackPort !== void 0) {
+    callbackPort = aliasOAuth.callbackPort;
+  } else if (aliasOAuth?.redirectUri !== void 0 && new URL(aliasOAuth.redirectUri).protocol === "http:") {
+    callbackPort = void 0;
+  } else {
+    callbackPort = globalOAuth?.callbackPort;
+  }
+  checkMergedOAuth(redirectUri, callbackPort, `options.accounts.${alias}.oauth`);
+  return {
+    ...redirectUri === void 0 ? {} : { redirectUri },
+    ...callbackPort === void 0 ? {} : { callbackPort },
+    ...authServerMetadataUrl === void 0 ? {} : { authServerMetadataUrl }
+  };
+}
+function wait(ms, signal) {
+  return new Promise((resolve3) => {
+    if (signal.aborted) return resolve3();
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve3();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
   });
+}
+async function forEachIntegrationEvent(subscribe, signal, handle) {
+  const iterator = subscribe({ types: ["integration.updated"], signal })[Symbol.asyncIterator]();
+  let stop = () => {
+  };
+  const aborted2 = new Promise((resolve3) => {
+    stop = () => resolve3(void 0);
+  });
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    while (!signal.aborted) {
+      const result = await Promise.race([iterator.next(), aborted2]);
+      if (!result || result.done) return;
+      handle();
+    }
+  } finally {
+    signal.removeEventListener("abort", stop);
+    void iterator.return?.()?.catch(() => void 0);
+  }
+}
+function attachApiKeySignIn(context, aliases) {
+  const mcpList = context.mcp.list?.bind(context.mcp);
+  if (mcpList === void 0 || aliases.length === 0) return async () => void 0;
+  const stopped = new AbortController();
+  const attached = /* @__PURE__ */ new Map();
+  const attachAlias = async (alias) => {
+    const server = accountName("openrouter", alias);
+    let id;
+    try {
+      id = (await mcpList()).data.find((entry) => entry.name === server)?.integrationID;
+    } catch {
+      return;
+    }
+    if (id === void 0 || stopped.signal.aborted) return;
+    if (attached.get(alias)?.id === id) return;
+    const registration = await context.integration.transform((raw) => {
+      const editor = raw;
+      if (editor.get(id) === void 0) return;
+      if (editor.method.list(id).some((method) => method.id === API_KEY_METHOD_ID)) return;
+      editor.method.update({
+        integrationID: id,
+        method: {
+          id: API_KEY_METHOD_ID,
+          type: "oauth",
+          label: "OpenRouter API key (does not expire)"
+        },
+        authorize: async () => ({
+          url: "https://openrouter.ai/settings/keys",
+          instructions: "Create or copy an OpenRouter API key (sk-or-v1-...), then paste it here. It stays valid across VM hibernation.",
+          mode: "code",
+          callback: async (code) => {
+            const key = code.trim();
+            if (key === "" || /\s/.test(key)) {
+              throw new Error("INPUT_INVALID: The OpenRouter API key cannot be empty or contain spaces. Next step: Paste a valid OpenRouter API key (sk-or-v1-...).");
+            }
+            return {
+              type: "oauth",
+              methodID: API_KEY_METHOD_ID,
+              access: key,
+              refresh: "",
+              expires: 0,
+              metadata: { tokenType: "Bearer", authMode: "api-key" }
+            };
+          }
+        })
+      });
+    });
+    const previous = attached.get(alias);
+    attached.set(alias, { id, dispose: () => registration?.dispose?.() ?? Promise.resolve() });
+    await previous?.dispose().catch(() => void 0);
+  };
+  let running;
+  let rerun = false;
+  const schedule = () => {
+    if (running) {
+      rerun = true;
+      return running;
+    }
+    running = (async () => {
+      do {
+        rerun = false;
+        for (const alias of aliases) {
+          if (stopped.signal.aborted) return;
+          await attachAlias(alias).catch(() => void 0);
+        }
+      } while (rerun);
+    })().finally(() => {
+      running = void 0;
+    });
+    return running;
+  };
+  const subscribe = context.event?.subscribe;
+  const listen = subscribe ? (async () => {
+    while (!stopped.signal.aborted) {
+      await forEachIntegrationEvent(subscribe, stopped.signal, () => void schedule()).catch(() => void 0);
+      if (!stopped.signal.aborted) void schedule();
+      await wait(RESUBSCRIBE_MS, stopped.signal);
+    }
+  })() : Promise.resolve();
+  const startup = (async () => {
+    const until = Date.now() + STARTUP_WINDOW_MS;
+    while (!stopped.signal.aborted && Date.now() < until) {
+      await schedule();
+      await wait(STARTUP_POLL_MS, stopped.signal);
+    }
+  })();
+  return async () => {
+    stopped.abort();
+    await Promise.allSettled([startup, listen]);
+    for (const entry of attached.values()) await entry.dispose().catch(() => void 0);
+  };
+}
+async function registerOpenRouterAccounts(context, manifest2, options, env = process.env) {
+  const parsed = readOpenRouterOptions(options);
+  const plan = accountsOf(manifest2, options);
+  if (!plan.ok) {
+    return { mechanism: manifest2.accounts?.via, accounts: [], problems: plan.problems };
+  }
+  const configs = /* @__PURE__ */ new Map();
+  const validProfiles = {};
+  const oauthAliases = [];
+  const problems = [];
+  for (const profile of plan.value.accounts) {
+    const aliasOAuth = parseOAuthOverrides(profile.profile?.oauth, `options.accounts.${profile.alias}.oauth`, false);
+    const key = resolveAliasApiKey(profile, env);
+    if (key.kind === "problem") {
+      problems.push(key.message);
+      continue;
+    }
+    if (key.kind === "key") {
+      configs.set(profile.alias, serverConfig({ apiKey: key.secret }));
+    } else {
+      const merged = mergeOAuth(parsed.oauth, aliasOAuth, profile.alias);
+      configs.set(profile.alias, serverConfig(merged === void 0 ? {} : { oauth: merged }));
+      oauthAliases.push(profile.alias);
+    }
+    if (profile.profile !== void 0) validProfiles[profile.alias] = profile.profile;
+  }
+  if (configs.size === 0) {
+    return { mechanism: plan.value.mechanism, accounts: [], problems };
+  }
+  const registrationOptions = options.accounts === void 0 ? {} : { accounts: validProfiles };
+  const registration = await registerAccounts(context, {
+    manifest: manifest2,
+    options: registrationOptions,
+    server: (account) => configs.get(account.alias) ?? serverConfig()
+  });
+  const dispose = attachApiKeySignIn(context, oauthAliases);
+  return {
+    mechanism: registration.mechanism,
+    accounts: registration.accounts,
+    problems: [...problems, ...registration.problems],
+    dispose
+  };
 }
 
 // src/handlers/shared.ts
@@ -22471,6 +22798,7 @@ var src_default = Plugin.define({
   async setup(context) {
     assertHost(context, manifest);
     const options = context.options ?? {};
+    readOpenRouterOptions(options);
     const accounts = accountsOf(manifest, options);
     if (!accounts.ok) throw new Error(`OPTIONS_INVALID: ${accounts.problems.join("; ")}. Next step: fix the plugin's accounts option.`);
     const accountRegistration = await registerOpenRouterAccounts(context, manifest, options);
@@ -22489,9 +22817,11 @@ var src_default = Plugin.define({
       return async () => {
         await skillsRegistration.dispose();
         await registration.dispose();
+        await accountRegistration.dispose?.();
       };
     } catch (error2) {
       await registration.dispose();
+      await accountRegistration.dispose?.();
       throw error2;
     }
   }

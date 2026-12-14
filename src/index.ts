@@ -8,7 +8,7 @@
 import { Plugin } from "@opencode/plugin"
 import { accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
-import { registerOpenRouterAccounts } from "./accounts.ts"
+import { readOpenRouterOptions, registerOpenRouterAccounts } from "./accounts.ts"
 import { handlersFor } from "./handlers/index.ts"
 import { manifest, version } from "./manifest.ts"
 import { createMcpProvider } from "./provider/mcp.ts"
@@ -19,12 +19,13 @@ export default Plugin.define({
   async setup(context) {
     assertHost(context, manifest)
     const options = context.options ?? {}
+    readOpenRouterOptions(options)
 
     // The alias is the account: an unreadable accounts option is refused before anything is registered.
     const accounts = accountsOf(manifest, options)
     if (!accounts.ok) throw new Error(`OPTIONS_INVALID: ${accounts.problems.join("; ")}. Next step: fix the plugin's accounts option.`)
 
-    // One OpenRouter MCP server per alias, named openrouter or openrouter-<alias>; OpenCode holds each OAuth.
+    // One OpenRouter MCP server per alias, named openrouter or openrouter-<alias>; either OAuth or a long-lived API key.
     const accountRegistration = await registerOpenRouterAccounts(context, manifest, options)
 
     const handlers = handlersFor({
@@ -44,9 +45,11 @@ export default Plugin.define({
       return async () => {
         await skillsRegistration.dispose()
         await registration.dispose()
+        await accountRegistration.dispose?.()
       }
     } catch (error) {
       await registration.dispose()
+      await accountRegistration.dispose?.()
       throw error
     }
   },

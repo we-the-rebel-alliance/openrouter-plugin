@@ -50,7 +50,7 @@ test("status, probe and both per-alias server entries answer on the real 2.5.1 h
     assert.equal(host.failure, undefined)
     assert.deepEqual(
       host.tools.map((tool) => tool.permission).sort(),
-      ["openrouter.probe", "openrouter.status"],
+      ["openrouter.accounts_list", "openrouter.probe", "openrouter.status"],
     )
 
     const status = await host.call("status", {})

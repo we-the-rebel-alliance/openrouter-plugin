@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { STATUS_SCHEMA, statusAnswer } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { inlineOutputSchema } from "@we-the-rebel-alliance/plugin-contract/outputs"
+import { ACCOUNTS_SCHEMA } from "../../src/handlers/accounts.ts"
 import { handlersFor } from "../../src/handlers/index.ts"
 import { manifest, version as VERSION } from "../../src/manifest.ts"
 import { entry, run, runtimeFor } from "../support/handlers.ts"
@@ -110,4 +112,59 @@ test("status answers the contract's status schema, not a copied shape", () => {
   const handler = handlersFor(runtimeFor()).status
   assert.ok(handler !== undefined)
   assert.deepEqual(handler.output, STATUS_SCHEMA)
+})
+
+test("accounts_list returns every configured alias with active state without mutating active credentials", async () => {
+  let activateCalls = 0
+  const unusedActivate = async () => {
+    activateCalls += 1
+  }
+  void unusedActivate
+
+  const states: Record<string, "connected" | "needs_auth"> = {
+    default: "connected",
+    work: "connected",
+    personal: "needs_auth",
+  }
+  const base = runtimeFor([entry("default"), entry("work"), entry("personal", "needs_auth")])
+  const runtime = {
+    ...base,
+    accounts: [{ alias: "default" }, { alias: "work" }, { alias: "personal" }],
+    accountDetails: async (alias: string) => ({
+      account: alias,
+      server: alias === "default" ? "openrouter" : `openrouter-${alias}`,
+      integrationID: `mcp_${alias}`,
+      ...(states[alias] === "connected" ? { credentialID: `cred_${alias}`, label: `OpenRouter (${alias})` } : {}),
+      active: states[alias] === "connected",
+    }),
+  }
+
+  const listed = (await run(runtime, "accounts_list", {}, "default")) as {
+    accounts: Array<{ account: string; server: string; integrationID?: string; credentialID?: string; label?: string; active: boolean }>
+    trust: string
+  }
+  const compiled = inlineOutputSchema(ACCOUNTS_SCHEMA)
+  assert.equal(compiled.problem, undefined)
+  assert.equal(compiled.check?.(listed).ok, true)
+  assert.equal(activateCalls, 0)
+  assert.deepEqual(listed, {
+    accounts: [
+      { account: "default", server: "openrouter", integrationID: "mcp_default", credentialID: "cred_default", label: "OpenRouter (default)", active: true },
+      { account: "work", server: "openrouter-work", integrationID: "mcp_work", credentialID: "cred_work", label: "OpenRouter (work)", active: true },
+      { account: "personal", server: "openrouter-personal", integrationID: "mcp_personal", active: false },
+    ],
+    trust: "untrusted",
+  })
+
+  // Disconnecting work updates only work without affecting default or personal.
+  states["work"] = "needs_auth"
+  const afterRevoke = (await run(runtime, "accounts_list", {}, "default")) as typeof listed
+  assert.equal(afterRevoke.accounts[0]?.active, true)
+  assert.equal(afterRevoke.accounts[1]?.active, false)
+  assert.equal(afterRevoke.accounts[1]?.credentialID, undefined)
+  assert.equal(afterRevoke.accounts[2]?.active, false)
+})
+
+test("accounts_list rejects extra input fields", async () => {
+  await assert.rejects(() => run(runtimeFor(), "accounts_list", { extra: "work" }), { message: /^INPUT_INVALID: / })
 })

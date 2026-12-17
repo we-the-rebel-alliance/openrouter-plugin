@@ -8,6 +8,7 @@ Every method, source, action and bus event the manifest declares.
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | none |
+| `accounts_list` | read | none | none |
 | `probe` | read | optional | none |
 | `mcp:get-endpoint-uptime-history` | read | optional | `get-endpoint-uptime-history` |
 | `mcp:get-model` | read | optional | `get-model` |

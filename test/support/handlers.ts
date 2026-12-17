@@ -85,7 +85,7 @@ export function callFor(account: string, options: CallOptions = {}): MethodCall 
 /** Run one handler with an account and the input `register` would pass. */
 export async function run(
   runtime: HandlerRuntime,
-  method: "status" | "probe",
+  method: "status" | "accounts_list" | "probe",
   input: Readonly<Record<string, unknown>>,
   account = "work",
   options: CallOptions = {},

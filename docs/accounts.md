@@ -32,7 +32,7 @@ for `https:`) or `oauth.auth_server_metadata_url`, globally or per alias under `
 
 ## Picking an account
 
-Only `probe` takes an `account`; `status` takes none, and OpenRouter's pass-through tools never take one: the alias is a
+Only `probe` takes an `account`; `status` and `accounts_list` take none, and OpenRouter's pass-through tools never take one: the alias is a
 separate MCP server, so `default` is `tools["openrouter"]["<tool>"]` and `work` is
 `tools["openrouter-work"]["<tool>"]`.
 
@@ -76,3 +76,5 @@ OpenCode reports for that alias's server:
 A failure's reason is one line of at most 160 characters, with query values, bearer credentials and token-shaped words
 replaced. The plugin-level state is `error` when registering the accounts or reading the agent or server list failed,
 else `needs_sign_in` when an alias does, else `ready`; an alias's own `error` is reported in its entry, with its reason.
+`accounts_list` returns every configured alias with its server, non-secret connection details and `active` state without
+mutating active credentials; revoking or disconnecting one alias clears only that alias without affecting others.

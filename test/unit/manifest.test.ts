@@ -102,11 +102,12 @@ test("two aliases resolve to the two MCP servers OpenCode signs in to", () => {
   assert.equal(accountName(manifest.plugin.name, "personal"), "openrouter-personal")
 })
 
-test("the methods table is status, probe, 31 reviewed MCP tools and the mcp:* default", () => {
+test("the methods table is status, accounts_list, probe, 31 reviewed MCP tools and the mcp:* default", () => {
   assert.equal(MCP_ROWS.length, 31)
-  assert.equal(Object.keys(manifest.methods).length, 34)
+  assert.equal(Object.keys(manifest.methods).length, 35)
   assert.deepEqual([...MCP_ROWS].map((method) => method.slice("mcp:".length)).sort(), [...READS, ...RECIPES, ...WRITES, ...SENDS].sort())
   assert.deepEqual(manifest.methods.status, { class: "read", accounts: "none" })
+  assert.deepEqual(manifest.methods.accounts_list, { class: "read", accounts: "none" })
   assert.deepEqual(manifest.methods.probe, { class: "read", accounts: "optional" })
   assert.deepEqual(manifest.methods["mcp:*"], { class: "write", accounts: "optional", effect: "ask" })
 })

@@ -8,7 +8,7 @@
 import { Plugin } from "@opencode/plugin"
 import { accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
-import { readOpenRouterOptions, registerOpenRouterAccounts } from "./accounts.ts"
+import { accountDetailsFor, readOpenRouterOptions, registerOpenRouterAccounts } from "./accounts.ts"
 import { handlersFor } from "./handlers/index.ts"
 import { manifest, version } from "./manifest.ts"
 import { createMcpProvider } from "./provider/mcp.ts"
@@ -35,6 +35,7 @@ export default Plugin.define({
       accounts: accounts.value.accounts,
       accountProblems: accountRegistration.problems,
       provider: createMcpProvider(context.mcp),
+      accountDetails: (alias) => accountDetailsFor(context, alias),
     })
     const registration = await register(context, manifest, handlers, { telemetry: { version } })
 

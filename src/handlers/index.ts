@@ -8,6 +8,8 @@
 import { createAccountTelemetry, type AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { AccountListEntry } from "../accounts.ts"
+import { accountsHandler } from "./accounts.ts"
 import { probeHandler } from "./probe.ts"
 import { statusHandler } from "./status.ts"
 import type { Provider } from "../provider/mcp.ts"
@@ -26,6 +28,8 @@ export interface HandlerRuntime {
   readonly accountProblems: readonly string[]
   /** OpenCode's live MCP server list, and the contract signal it maps to. */
   readonly provider: Provider
+  /** Optional non-secret connection details reader for `accounts_list`. */
+  readonly accountDetails?: ((alias: string) => Promise<AccountListEntry>) | undefined
 }
 
 /** Every method's handler. The account recorder is built once here, so a state that repeats writes no event. */
@@ -33,6 +37,7 @@ export function handlersFor(runtime: HandlerRuntime): HandlerTable {
   const accountEvents = createAccountTelemetry(runtime.manifest, { version: runtime.version })
   return {
     status: statusHandler(runtime, accountEvents),
+    accounts_list: accountsHandler(runtime),
     probe: probeHandler(runtime),
   }
 }

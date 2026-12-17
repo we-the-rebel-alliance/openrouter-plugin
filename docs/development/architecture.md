@@ -8,7 +8,7 @@
 | Manifest | `src/manifest.ts` | reads `package.json` `capabilities` and checks it with the contract's validator |
 | Accounts | `src/accounts.ts` | one OpenRouter MCP server per alias, through the contract's `accounts` module |
 | Provider | `src/provider/mcp.ts` | the one MCP URL, the per-alias server config, and the live `ctx.mcp.list()` read |
-| Handlers | `src/handlers/` | one handler per method the plugin owns: `status` and `probe` |
+| Handlers | `src/handlers/` | one handler per method the plugin owns: `status`, `accounts_list` and `probe` |
 | Skills | `src/skills.ts` | parses `skills/<name>/SKILL.md` front matter as YAML; `setup` registers them with `registerSkills` |
 
 The entry is deliberately thin. `register` from the contract wires doors 1 to 3: one agent tool per non-MCP method in the

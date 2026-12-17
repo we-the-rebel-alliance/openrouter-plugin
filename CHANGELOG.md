@@ -10,6 +10,10 @@ tools and the four skills are the same.
   `capabilities.plugin.host.tested` names `2.5.1`. The host range becomes `>=2.4.5 <2.6.0`, so a 2.4.5 install still
   starts and a 2.6.0 host is `HOST_UNTESTED`. The host suites boot the real 2.5.1 host, the conformance fixture and the
   status assertions follow, and CI installs the pushed commit on 2.5.1.
+- **Multi-account reconciliation & plugin-contract v0.8.0:** bumps the contract pin to `v0.8.0`
+  (`97fdf34a7deb0aebacf364b94174312a9ed41eff`), adds `accounts_list` (`accounts: "none"`) returning every configured
+  alias with non-secret connection details and `active` state without mutating active credentials, attaches `revoke` on
+  `openrouter-api-key` and per-alias disconnect event watching to clear only the disconnected alias.
 - **plugin-contract v0.6.0:** the pin moves from `v0.5.0` to `v0.6.0`, commit
   `b3af392c48abf670a85706b13230af0db119d63e`, over `git+https://`. `register` receives `{ telemetry: { version } }`,
   and `dist/index.js` and `NOTICE` are rebuilt from the new release.

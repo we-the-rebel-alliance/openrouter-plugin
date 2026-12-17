@@ -1,7 +1,14 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { accountsOf, resolveAccount } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { manifest } from "../../src/manifest.ts"
-import { API_KEY_METHOD_ID, readOpenRouterOptions, registerOpenRouterAccounts, type AccountsContext } from "../../src/accounts.ts"
+import {
+  API_KEY_METHOD_ID,
+  readOpenRouterOptions,
+  registerOpenRouterAccounts,
+  type AccountsContext,
+  type OpenRouterAccountsRegistration,
+} from "../../src/accounts.ts"
 import { MCP_URL } from "../../src/provider/mcp.ts"
 
 /** A context with the two transforms, capturing the MCP servers a plugin registers. */
@@ -231,7 +238,123 @@ test("OAuth aliases attach the /connect long-lived API key sign-in method with e
       expires: 0,
       metadata: { tokenType: "Bearer", authMode: "api-key" },
     })
+    assert.equal(typeof attached.revoke, "function")
   } finally {
     await registration.dispose?.()
   }
+})
+
+test("registers, resolves and revokes default, work and personal independently", async () => {
+  const { fake, servers } = context()
+  const revoked: string[] = []
+  const options = { accounts: { default: {}, work: {}, personal: {} } }
+  const registration: OpenRouterAccountsRegistration = await registerOpenRouterAccounts(fake, manifest, options, {}, {
+    onRevoke: (alias) => {
+      revoked.push(alias)
+    },
+  })
+  assert.deepEqual([...servers.keys()], ["openrouter", "openrouter-work", "openrouter-personal"])
+  const plan = accountsOf(manifest, options)
+  assert.equal(plan.ok, true)
+  if (plan.ok) {
+    assert.deepEqual(resolveAccount(plan.value.accounts, { account: "default" }), { ok: true, alias: "default" })
+    assert.deepEqual(resolveAccount(plan.value.accounts, { account: "work" }), { ok: true, alias: "work" })
+    assert.deepEqual(resolveAccount(plan.value.accounts, { account: "personal" }), { ok: true, alias: "personal" })
+  }
+  await registration.revoke("work")
+  await registration.revoke("unknown")
+  assert.deepEqual(revoked, ["work"])
+  await registration.dispose()
+})
+
+test("disconnecting one alias via event stream or OAuth revoke clears only that alias", async () => {
+  const servers = new Map<string, unknown>()
+  const registeredMethods: Array<{ integrationID: string; method: { id: string }; revoke?: () => Promise<void> }> = []
+  const states: Record<"default" | "work" | "personal", "connected" | "needs_auth"> = {
+    default: "connected",
+    work: "connected",
+    personal: "connected",
+  }
+  const activeCreds: Record<string, { type: "credential"; id: string; label: string } | undefined> = {
+    mcp_default: { type: "credential", id: "cred_default", label: "Default User" },
+    mcp_work: { type: "credential", id: "cred_work", label: "Work User" },
+    mcp_personal: { type: "credential", id: "cred_personal", label: "Personal User" },
+  }
+  let emitEvent: ((event: unknown) => void) | undefined
+  let closeEvents: (() => void) | undefined
+  const fake = {
+    integration: {
+      transform: async (callback: (editor: unknown) => void) => {
+        callback({
+          get: (id: string) => ({ id, name: id }),
+          method: {
+            list: () => [],
+            update: (entry: { integrationID: string; method: { id: string }; revoke?: () => Promise<void> }) => {
+              registeredMethods.push(entry)
+            },
+          },
+        })
+        return { dispose: async () => undefined }
+      },
+      connection: {
+        active: async (integrationID: string) => activeCreds[integrationID],
+      },
+    },
+    mcp: {
+      transform: async (callback: (editor: { set(name: string, config: unknown): void }) => void) => {
+        callback({ set: (name, config) => void servers.set(name, config) })
+        return { dispose: async () => undefined }
+      },
+      list: async () => ({
+        data: [
+          { name: "openrouter", status: { status: states.default }, integrationID: "mcp_default" },
+          { name: "openrouter-work", status: { status: states.work }, integrationID: "mcp_work" },
+          { name: "openrouter-personal", status: { status: states.personal }, integrationID: "mcp_personal" },
+        ],
+      }),
+    },
+    event: {
+      subscribe: ({ types, signal }: { types?: readonly string[]; signal?: AbortSignal }) => ({
+        async *[Symbol.asyncIterator]() {
+          if (types?.includes("integration.updated") && !types.includes("mcp.status.changed")) return
+          while (signal?.aborted !== true) {
+            const next = await new Promise<unknown | undefined>((resolve) => {
+              emitEvent = resolve
+              closeEvents = () => resolve(undefined)
+              signal?.addEventListener("abort", () => resolve(undefined), { once: true })
+            })
+            if (next === undefined) break
+            yield next
+          }
+        },
+      }),
+    },
+  } as unknown as AccountsContext
+
+  const revoked: string[] = []
+  const reg = await registerOpenRouterAccounts(
+    fake,
+    manifest,
+    { accounts: { default: {}, work: {}, personal: {} } },
+    {},
+    {
+      onRevoke: (alias) => {
+        revoked.push(alias)
+      },
+    },
+  )
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  states.work = "needs_auth"
+  activeCreds.mcp_work = undefined
+  emitEvent?.({ type: "mcp.status.changed", data: { server: "openrouter-work" } })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+
+  const personalMethod = registeredMethods.find((item) => item.integrationID === "mcp_personal" && item.method.id === API_KEY_METHOD_ID)
+  assert.ok(personalMethod?.revoke !== undefined, "expected revoke callback on per-alias integration method")
+  await personalMethod.revoke()
+
+  closeEvents?.()
+  await reg.dispose()
+
+  assert.deepEqual(revoked, ["work", "personal"])
 })

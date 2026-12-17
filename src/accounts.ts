@@ -1,6 +1,6 @@
 /**
  * The account wiring for the `mcp` mechanism: one OpenRouter MCP server per alias, through the contract's `accounts`
- * module.
+ * module, plus per-alias disconnect/revoke cleanup and `openrouter-api-key` revoke hook.
  *
  * OpenCode holds the credentials and keys OAuth per MCP server, named `openrouter` for `default` and
  * `openrouter-<alias>` for every other alias. An alias can sign in via OpenCode OAuth (with optional remote-host
@@ -17,15 +17,35 @@ import { serverConfig, type OAuthOverrides } from "./provider/mcp.ts"
 /** The `/connect` method id for a pasted long-lived OpenRouter API key. */
 export const API_KEY_METHOD_ID = "openrouter-api-key"
 
-/** The context part registration needs: the two transforms, plus optional `mcp.list` and `event.subscribe` for `/connect`. */
+/** The context part registration needs: the two transforms, plus optional `mcp.list`, `integration.connection` and `event.subscribe`. */
 export type AccountsContext = Pick<Plugin.Context, "integration" | "mcp"> & {
+  readonly integration: Pick<Plugin.Context["integration"], "transform"> & {
+    readonly connection?: {
+      readonly active: (integrationID: string) => Promise<{ readonly type: string; readonly id?: string; readonly label?: string } | undefined>
+    }
+  }
   readonly mcp: Pick<Plugin.Context["mcp"], "transform"> & Partial<Pick<Plugin.Context["mcp"], "list">>
   readonly event?: Pick<Plugin.Context["event"], "subscribe"> | undefined
 }
 
-/** Account registration result with an optional background-watcher disposer. */
-interface OpenRouterAccountsRegistration extends AccountsRegistration {
-  readonly dispose?: (() => Promise<void>) | undefined
+/** Non-secret per-alias summary returned by `accounts_list`. */
+export interface AccountListEntry {
+  readonly account: string
+  readonly server: string
+  readonly integrationID?: string
+  readonly credentialID?: string
+  readonly label?: string
+  readonly active: boolean
+}
+
+/** Account registration result with per-alias `revoke` and background-watcher disposer. */
+export interface OpenRouterAccountsRegistration extends AccountsRegistration {
+  revoke(alias: string): Promise<void>
+  readonly dispose: () => Promise<void>
+}
+
+interface RegisterHooks {
+  readonly onRevoke?: (alias: string) => void | Promise<void>
 }
 
 const ENV_NAME = /^[A-Z_][A-Z0-9_]*$/
@@ -35,6 +55,7 @@ const MAX_METADATA_URL_LENGTH = 2048
 const STARTUP_POLL_MS = 250
 const STARTUP_WINDOW_MS = 10_000
 const RESUBSCRIBE_MS = 5_000
+const WATCHED_EVENTS = ["integration.updated", "mcp.status.changed", "credential.updated", "credential.switched"] as const
 
 const plain = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 const isPort = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 65535
@@ -221,12 +242,13 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-async function forEachIntegrationEvent(
+async function forEachEvent(
   subscribe: Plugin.Context["event"]["subscribe"],
+  types: readonly ("integration.updated" | "mcp.status.changed" | "credential.updated" | "credential.switched")[],
   signal: AbortSignal,
-  handle: () => void,
+  handle: (event: unknown) => void,
 ): Promise<void> {
-  const iterator = subscribe({ types: ["integration.updated"], signal })[Symbol.asyncIterator]()
+  const iterator = subscribe({ types: [...types], signal })[Symbol.asyncIterator]()
   let stop = () => {}
   const aborted = new Promise<undefined>((resolve) => {
     stop = () => resolve(undefined)
@@ -236,7 +258,7 @@ async function forEachIntegrationEvent(
     while (!signal.aborted) {
       const result = await Promise.race([iterator.next(), aborted])
       if (!result || result.done) return
-      handle()
+      handle(result.value)
     }
   } finally {
     signal.removeEventListener("abort", stop)
@@ -244,7 +266,11 @@ async function forEachIntegrationEvent(
   }
 }
 
-function attachApiKeySignIn(context: AccountsContext, aliases: readonly string[]): () => Promise<void> {
+function attachApiKeySignIn(
+  context: AccountsContext,
+  aliases: readonly string[],
+  onAliasRevoke: (alias: string) => Promise<void>,
+): () => Promise<void> {
   const mcpList = context.mcp.list?.bind(context.mcp)
   if (mcpList === undefined || aliases.length === 0) return async () => undefined
 
@@ -292,6 +318,9 @@ function attachApiKeySignIn(context: AccountsContext, aliases: readonly string[]
             }
           },
         }),
+        revoke: async () => {
+          await onAliasRevoke(alias)
+        },
       })
     })) as { dispose?: () => Promise<void> } | undefined
 
@@ -325,7 +354,7 @@ function attachApiKeySignIn(context: AccountsContext, aliases: readonly string[]
   const listen = subscribe
     ? (async () => {
         while (!stopped.signal.aborted) {
-          await forEachIntegrationEvent(subscribe, stopped.signal, () => void schedule()).catch(() => undefined)
+          await forEachEvent(subscribe, ["integration.updated"], stopped.signal, () => void schedule()).catch(() => undefined)
           if (!stopped.signal.aborted) void schedule()
           await wait(RESUBSCRIBE_MS, stopped.signal)
         }
@@ -347,17 +376,60 @@ function attachApiKeySignIn(context: AccountsContext, aliases: readonly string[]
   }
 }
 
-/** Register one vendor MCP server per alias and return what was registered, with any problem for `status`. */
+/** Read one alias's non-secret connection details without mutating active credentials. */
+export async function accountDetailsFor(context: AccountsContext, alias: string): Promise<AccountListEntry> {
+  const server = accountName("openrouter", alias)
+  const entry = (await context.mcp.list?.().catch(() => ({ data: [] })))?.data.find((candidate) => candidate.name === server)
+  const integrationID = typeof entry?.integrationID === "string" && entry.integrationID !== "" ? entry.integrationID : undefined
+  let credentialID: string | undefined
+  let label: string | undefined
+  if (integrationID !== undefined && context.integration.connection !== undefined) {
+    const activeConn = await context.integration.connection.active(integrationID).catch(() => undefined)
+    if (activeConn?.type === "credential") {
+      if (typeof activeConn.id === "string" && activeConn.id !== "") credentialID = activeConn.id
+      if (typeof activeConn.label === "string" && activeConn.label.trim() !== "") {
+        label = activeConn.label.replace(/\p{Cc}+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 200)
+      }
+    }
+  }
+  return {
+    account: alias,
+    server,
+    ...(integrationID === undefined ? {} : { integrationID }),
+    ...(credentialID === undefined ? {} : { credentialID }),
+    ...(label === undefined ? {} : { label }),
+    active: entry?.status.status === "connected",
+  }
+}
+
+/** Register one vendor MCP server per alias, wire per-alias revoke cleanup, and return what was registered. */
 export async function registerOpenRouterAccounts(
   context: AccountsContext,
   manifest: Manifest,
   options: Readonly<Record<string, unknown>>,
   env: Readonly<Record<string, string | undefined>> = process.env,
+  hooks: RegisterHooks = {},
 ): Promise<OpenRouterAccountsRegistration> {
   const parsed = readOpenRouterOptions(options)
   const plan = accountsOf(manifest, options)
   if (!plan.ok) {
-    return { mechanism: manifest.accounts?.via, accounts: [], problems: plan.problems }
+    return {
+      mechanism: manifest.accounts?.via,
+      accounts: [],
+      problems: plan.problems,
+      revoke: async () => undefined,
+      dispose: async () => undefined,
+    }
+  }
+
+  const allAliases = plan.value.accounts.map((account) => account.alias)
+  const lastState = new Map<string, { readonly connected: boolean; readonly credentialID?: string }>()
+  const serverToAlias = new Map<string, string>(allAliases.map((alias) => [accountName(manifest.plugin.name, alias), alias]))
+
+  const revoke = async (alias: string): Promise<void> => {
+    if (!allAliases.includes(alias)) return
+    lastState.delete(alias)
+    await hooks.onRevoke?.(alias)
   }
 
   const configs = new Map<string, Readonly<Record<string, unknown>>>()
@@ -383,7 +455,13 @@ export async function registerOpenRouterAccounts(
   }
 
   if (configs.size === 0) {
-    return { mechanism: plan.value.mechanism, accounts: [], problems }
+    return {
+      mechanism: plan.value.mechanism,
+      accounts: [],
+      problems,
+      revoke,
+      dispose: async () => undefined,
+    }
   }
 
   const registrationOptions: Readonly<Record<string, unknown>> = options.accounts === undefined ? {} : { accounts: validProfiles }
@@ -394,12 +472,69 @@ export async function registerOpenRouterAccounts(
     server: (account: AccountProfile) => configs.get(account.alias) ?? serverConfig(),
   })
 
-  const dispose = attachApiKeySignIn(context, oauthAliases)
+  const disposeApiKeySignIn = attachApiKeySignIn(context, oauthAliases, revoke)
+
+  const checkAlias = async (alias: string): Promise<void> => {
+    if (context.mcp.list === undefined) return
+    const name = accountName(manifest.plugin.name, alias)
+    const entry = (await context.mcp.list().catch(() => undefined))?.data.find((item) => item.name === name)
+    if (entry === undefined) return
+    const connected = entry.status.status === "connected"
+    let credentialID: string | undefined
+    if (entry.integrationID !== undefined && context.integration.connection !== undefined) {
+      const active = await context.integration.connection.active(entry.integrationID).catch(() => undefined)
+      if (active?.type === "credential" && typeof active.id === "string" && active.id !== "") {
+        credentialID = active.id
+      }
+    }
+    const previous = lastState.get(alias)
+    lastState.set(alias, { connected, ...(credentialID === undefined ? {} : { credentialID }) })
+    if (previous === undefined) return
+    const disconnected = previous.connected && (entry.status.status === "needs_auth" || !connected)
+    const credentialDropped = previous.credentialID !== undefined && credentialID === undefined
+    const credentialReplaced = previous.credentialID !== undefined && credentialID !== undefined && previous.credentialID !== credentialID
+    if (disconnected || credentialDropped || credentialReplaced) {
+      await hooks.onRevoke?.(alias)
+    }
+  }
+
+  const stopped = new AbortController()
+  let watchTask: Promise<void> | undefined
+  const subscribe = context.event?.subscribe
+  if (subscribe !== undefined && context.mcp.list !== undefined && allAliases.length > 0) {
+    watchTask = (async () => {
+      try {
+        for (const alias of allAliases) {
+          if (stopped.signal.aborted) break
+          await checkAlias(alias).catch(() => undefined)
+        }
+        await forEachEvent(subscribe, WATCHED_EVENTS, stopped.signal, (event) => {
+          const fired = event as { readonly type?: string; readonly data?: { readonly server?: string } }
+          if (fired.type === "mcp.status.changed" && fired.data?.server !== undefined) {
+            const alias = serverToAlias.get(fired.data.server)
+            if (alias !== undefined) void checkAlias(alias).catch(() => undefined)
+            return
+          }
+          for (const alias of allAliases) {
+            if (stopped.signal.aborted) break
+            void checkAlias(alias).catch(() => undefined)
+          }
+        })
+      } catch {
+        // Subscription errors never break plugin lifecycle.
+      }
+    })()
+  }
 
   return {
     mechanism: registration.mechanism,
     accounts: registration.accounts,
     problems: [...problems, ...registration.problems],
-    dispose,
+    revoke,
+    dispose: async () => {
+      stopped.abort()
+      await watchTask?.catch(() => undefined)
+      await disposeApiKeySignIn()
+    },
   }
 }

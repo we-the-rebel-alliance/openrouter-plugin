@@ -76,7 +76,7 @@ scripts/                  build.mjs, check-brand.mjs and record-fixture.mjs
 10. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code. Delete
     rather than deprecate.
 11. **One provider endpoint**, named once in `src/provider/`.
-12. **Public OpenCode API only** (`@opencode/plugin` 2.5.1); the kit's forbidden list is final.
+12. **Public OpenCode API only** (`@opencode/plugin` 2.6.4); the kit's forbidden list is final.
 13. **The plugin registers its own skills.** OpenCode does not load a package's `skills/` by itself: `src/skills.ts`
     parses each `skills/<name>/SKILL.md` front matter as YAML, and `setup` calls `registerSkills(context, skills)`. A
     bad file refuses setup with the contract's `SCHEMA_VIOLATION`.
@@ -94,7 +94,7 @@ scripts/                  build.mjs, check-brand.mjs and record-fixture.mjs
 `test/unit/` holds the manifest and its 31 MCP rows, the generated access rules (including `send-feedback` asking at
 `all`), one MCP server per alias, `probe`, the `status` answer, the account events and the repository style.
 `test/fixture/` replays the synthetic `fixtures/conformance.json`. `test/host/` loads the built `dist/index.js` in the
-real `@opencode/sdk` 2.5.1 host. `test/pack/` proves the tarball's file list and that `./server` is a `Plugin.define`
+real `@opencode/sdk` 2.6.4 host. `test/pack/` proves the tarball's file list and that `./server` is a `Plugin.define`
 value. `npx plugin-kit check` proves T0, T1, the host refusal, the accounts cases and the forbidden scan.
 
 ## Docs

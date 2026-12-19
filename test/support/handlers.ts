@@ -49,7 +49,7 @@ export function runtimeFor(entries: readonly McpServerEntry[] = connected(), ove
   return {
     manifest,
     version,
-    hostVersion: "2.5.1",
+    hostVersion: "2.6.4",
     accounts: aliases(),
     accountProblems: [],
     provider: createMcpProvider({ list: async () => ({ location: { directory: "/tmp/openrouter-plugin" }, data: [...entries] }) }),

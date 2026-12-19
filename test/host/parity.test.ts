@@ -1,5 +1,5 @@
 /**
- * The remaining capability surface on the real OpenCode 2.5.1 host.
+ * The remaining capability surface on the real OpenCode 2.6.4 host.
  *
  * The contract's `createHost` loads the built entry in the embedded host with two aliases. A status reason is read from
  * OpenCode's own server list, so "OpenCode lists no such server" would mean the per-alias entry was never registered;
@@ -40,7 +40,7 @@ test("status, probe and both per-alias server entries answer on the real 2.5.1 h
 
   const host = await createHost({
     directory: root,
-    version: "2.5.1",
+    version: "2.6.4",
     pluginId: "openrouter",
     options: { accounts: { work: {}, personal: {} } },
     timeoutMs: 30_000,

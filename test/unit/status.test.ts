@@ -23,7 +23,7 @@ test("status names the plugin, its host and both aliases, all ready", async () =
   const answer = await status()
   assert.equal(answer.name, "openrouter")
   assert.equal(answer.version, VERSION)
-  assert.deepEqual(answer.host, { version: "2.5.1", range: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
+  assert.deepEqual(answer.host, { version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] })
   assert.equal(answer.state, "ready")
   assert.deepEqual(
     answer.accounts.map((account) => [account.alias, account.state]),
@@ -41,7 +41,7 @@ test("status is the answer the contract's builder makes from the same inputs", a
   const built = statusAnswer({
     manifest,
     version: VERSION,
-    hostVersion: "2.5.1",
+    hostVersion: "2.6.4",
     accounts: [
       { alias: "work", state: "ready" },
       { alias: "personal", state: "ready" },

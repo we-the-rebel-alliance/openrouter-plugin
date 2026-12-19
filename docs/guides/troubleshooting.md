@@ -27,7 +27,7 @@ or send off.
 - **`PERMISSION_DENIED`**: the access level or an ask refused the call.
 - **`NEEDS_SIGN_IN`**: sign in again.
 - **`UNAVAILABLE`**: the MCP server did not answer.
-- **`HOST_UNTESTED`**: OpenCode is outside `>=2.4.5 <2.6.0`. Install the tested release, or set `allowUntestedHost`
+- **`HOST_UNTESTED`**: OpenCode is outside `>=2.5.1 <2.7.0`. Install the tested release, or set `allowUntestedHost`
   only when you accept an untested host.
 
 OpenRouter's own tools take no account. The alias is the server, so use `tools["openrouter-work"]["<tool>"]` for

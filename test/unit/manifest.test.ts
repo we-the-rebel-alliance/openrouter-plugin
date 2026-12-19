@@ -69,7 +69,7 @@ test("the identity names OpenRouter, its domain and its three icons", () => {
     manifest.plugin.icons.map((icon) => icon.src),
     ["assets/icon.svg", "assets/icon-128.png", "assets/icon-256.png"],
   )
-  assert.deepEqual(manifest.plugin.host, { opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
+  assert.deepEqual(manifest.plugin.host, { opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] })
 })
 
 test("accounts support empty profiles as well as optional credential, apiKeyEnv and oauth settings", () => {

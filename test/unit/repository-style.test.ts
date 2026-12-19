@@ -160,20 +160,20 @@ test("the package names its release, its host range and its contract pin", () =>
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } } }
     readonly devDependencies: Readonly<Record<string, string>>
   }
-  assert.equal(pkg.version, "0.0.4", "the package version")
-  assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] }, "the host range")
-  const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0"
+  assert.equal(pkg.version, "0.0.5", "the package version")
+  assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] }, "the host range")
+  const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0"
   assert.equal(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"], contract, "the contract pin")
-  for (const name of ["@opencode/plugin", "@opencode/sdk"]) assert.equal(pkg.devDependencies[name], "2.5.1", name)
+  for (const name of ["@opencode/plugin", "@opencode/sdk"]) assert.equal(pkg.devDependencies[name], "2.6.4", name)
 
   const lock = JSON.parse(read("package-lock.json")) as {
     readonly packages: Record<string, { readonly version?: string; readonly resolved?: string }>
   }
   const pinned = lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"]
-  assert.equal(pinned?.version, "0.8.0", "the lockfile contract version")
+  assert.equal(pinned?.version, "0.9.0", "the lockfile contract version")
   assert.equal(
     pinned?.resolved,
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#97fdf34a7deb0aebacf364b94174312a9ed41eff",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#d4a0d0db5b48e06d883555ab9fb39ba94e6c692a",
     "the lockfile contract commit",
   )
   assert.doesNotMatch(read("package-lock.json"), /git\+ssh:/u, "the lockfile resolves a dependency over ssh")
@@ -287,13 +287,13 @@ test("the errors reference carries the generated table the README carries", () =
   assert.equal(generated(read("docs/reference/errors.md")), generated(read("README.md")))
 })
 
-test("the reusable plugin CI runs the code gate, the docs, actionlint and the 2.5.1 install smoke test", () => {
+test("the reusable plugin CI runs the code gate, the docs, actionlint and the 2.6.4 install smoke test", () => {
   const plugin = workflow(".github/workflows/ci.yml").jobs?.plugin
   assert.ok(plugin, "ci.yml has no plugin job")
   assert.equal(plugin?.uses, reusable("reusable-plugin-ci.yml"))
   assert.equal(plugin?.with?.runner, "boxd-public")
   assert.equal(plugin?.with?.install, true)
-  assert.equal(plugin?.with?.["opencode-version"], "2.5.1")
+  assert.equal(plugin?.with?.["opencode-version"], "2.6.4")
 })
 
 test("the repository check runs the organisation's standard for a plugin", () => {

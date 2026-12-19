@@ -19,7 +19,7 @@ Two aliases, with changes asking first:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.4",
+      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.5",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -37,7 +37,7 @@ Two aliases, with changes asking first:
   overrides. The alias names the OpenCode MCP server, `openrouter` for `default` and `openrouter-<alias>` otherwise.
 - `oauth` sets default `redirect_uri`, `callback_port` and `auth_server_metadata_url` overrides for hosted or remote
   OpenCode instances.
-- `allowUntestedHost` starts the plugin outside `>=2.4.5 <2.6.0`. Leave it `false`: the plugin refuses an untested host
+- `allowUntestedHost` starts the plugin outside `>=2.5.1 <2.7.0`. Leave it `false`: the plugin refuses an untested host
   with `HOST_UNTESTED` and a next step.
 
 ## Spending

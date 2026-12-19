@@ -66,4 +66,4 @@ than filling it in. Recommend a bounded test only when the metadata cannot settl
 - `ACCOUNT_UNKNOWN`: `probe` names an alias the plugin does not serve.
 - `NEEDS_SIGN_IN`: sign in to that alias's MCP server through OpenCode.
 - `UNAVAILABLE`: the server did not answer; check `status`, then try again once.
-- `HOST_UNTESTED`: OpenCode is outside `>=2.4.5 <2.6.0`; install a tested release.
+- `HOST_UNTESTED`: OpenCode is outside `>=2.5.1 <2.7.0`; install a tested release.

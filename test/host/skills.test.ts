@@ -1,5 +1,5 @@
 /**
- * The packaged skills must load in the real OpenCode 2.5.1 host.
+ * The packaged skills must load in the real OpenCode 2.6.4 host.
  *
  * OpenCode discovers `<project>/skills/` by itself, so this test uses an empty temporary project directory and an
  * isolated `HOME`/`XDG_*`: a skill listed there can only come from the plugin's own `ctx.skill.transform` call. The
@@ -81,7 +81,7 @@ test("the plugin registers all four packaged skills in the real 2.5.1 host", asy
     const created = await sdk.OpenCode.create({
       plugins: [plugin],
       config: { directory: project },
-      app: { name: "opencode", version: "2.5.1" },
+      app: { name: "opencode", version: "2.6.4" },
       log: { level: "error", emit: () => undefined },
     })
     host = created

@@ -1,6 +1,6 @@
 name: CI
 
-# The organisation's reusable plugin CI does the code gate, the docs build, actionlint and the OpenCode 2.5.1 install
+# The organisation's reusable plugin CI does the code gate, the docs build, actionlint and the OpenCode 2.6.4 install
 # smoke test. It runs lint, typecheck, the committed bundle, the unit, fixture and host tests, `plugin-kit check` and the
 # generated docs check. The `pack` job adds the one step of `npm run check` the reusable check does not run: the pack
 # test. The `docs` job proves the built site carries its self-hosted faces and asks no font host. The `brand` job runs
@@ -38,7 +38,7 @@ jobs:
     with:
       runner: boxd-public
       install: true
-      opencode-version: "2.5.1"
+      opencode-version: "2.6.4"
 
   pack:
     name: pack

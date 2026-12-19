@@ -54,8 +54,8 @@ documentation. OpenRouter's MCP server holds every credential; the plugin holds 
 
 - **For:** an OpenCode agent whose person uses OpenRouter, to read models, prices, credit and generations and to send messages, media and feedback through OpenRouter's own hosted MCP tools, with one named account per OpenRouter account.
 - **Not for:** OpenRouter's tools and credentials, which OpenRouter's hosted MCP server holds; OpenCode's MCP transport and credential store, which OpenCode holds; the plugin contract, its kit and its conformance suite, which `plugin-contract` holds; another vendor's connector, which its own `<name>-plugin` repository holds; and deployment of an OpenCode host, which `deploy` holds.
-- **Publishes:** the GitHub Release `v<version>` (`v0.0.4` today), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 1 for OpenCode's plugin API 2.5.1 (`>=2.4.5 <2.6.0`), `conformance.json` from `plugin-kit check --json` on plugin-contract v0.8.0, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
-- **Consumes:** `plugin-contract` v0.8.0 as `@we-the-rebel-alliance/plugin-contract`, with `package-lock.json` pinning the resolved commit `97fdf34a7deb0aebacf364b94174312a9ed41eff`; OpenCode's plugin API 2.5.1 from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose 31 tools it reads at runtime and which carries no version.
+- **Publishes:** the GitHub Release `v<version>` (`v0.0.5` today), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 1 for OpenCode's plugin API 2.5.1 (`>=2.5.1 <2.7.0`), `conformance.json` from `plugin-kit check --json` on plugin-contract v0.9.0, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
+- **Consumes:** `plugin-contract` v0.9.0 as `@we-the-rebel-alliance/plugin-contract`, with `package-lock.json` pinning the resolved commit `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a`; OpenCode's plugin API 2.5.1 from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose 31 tools it reads at runtime and which carries no version.
 - **Run by:** the OpenCode hosts that install it: the managed OpenCode host and a person's own OpenCode; `deploy` does not run it.
 
 ## Highlights
@@ -77,7 +77,7 @@ documentation. OpenRouter's MCP server holds every credential; the plugin holds 
 
 ```sh
 # Install the plugin, then restart OpenCode.
-opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.4
+opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.5
 ```
 
 Sign in to the `openrouter` MCP server through OpenCode, then ask the agent for `tools.openrouter.status`, or call

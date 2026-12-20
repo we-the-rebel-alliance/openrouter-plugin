@@ -54,6 +54,7 @@ test("the tarball ships the built entry, the skills, the assets and the licence,
   const paths = report.files.map((file) => file.path)
   for (const path of [
     "package.json",
+    "presentation.v1.json",
     "README.md",
     "LICENSE",
     "NOTICE",

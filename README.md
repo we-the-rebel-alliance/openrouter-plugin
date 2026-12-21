@@ -67,7 +67,9 @@ The host chooses an available account method and verifies the selected account a
 
 ## Highlights
 
-- **OpenRouter's tools, unchanged.** All 31 tools are the vendor's; the plugin adds three own methods (`status`, `accounts_list` and `probe`) and no wrapper.
+- **OpenRouter's tools, unchanged.** All 31 tools are the vendor's; the plugin adds its own methods (`status`, `accounts_list`, `probe`, the free `credits` read and seven spend pairs) and no wrapper.
+- **Spend is typed and confirmed.** Each paid tool has a `plan_*` preview that shows the model, the inputs and the cost and calls nothing, and a `commit_*` that runs the vendor's one tool once for the account the plan was made for.
+- **One free source.** `openrouter.credits` reads the account's remaining credit as a `metric` snapshot, and a commit nudges it with `changed`.
 - **No credential of its own.** OpenRouter's hosted MCP server holds the OAuth sign-in, one per alias.
 - **Access per alias.** `all`, `ask-changes` or `read-only` decides what every tool may do, and a rule for one alias
   never reaches another alias's tools.
@@ -177,19 +179,43 @@ The tables below are generated from the manifest in `package.json`.
 | `mcp:send-message` | send | optional | `send-message` |
 | `mcp:send-feedback` | send | optional | `send-feedback` |
 | `mcp:*` | write | optional | none |
+| `plan_image` | read | optional | none |
+| `commit_image` | write | none | `generate-image` |
+| `plan_speech` | read | optional | none |
+| `commit_speech` | write | none | `generate-speech` |
+| `plan_video` | read | optional | none |
+| `commit_video` | write | none | `generate-video` |
+| `plan_transcription` | read | optional | none |
+| `commit_transcription` | write | none | `transcribe-audio` |
+| `plan_message` | read | optional | none |
+| `commit_message` | send | none | `send-message` |
+| `plan_batch` | read | optional | none |
+| `commit_batch` | send | none | `send-batch` |
+| `plan_decision` | read | optional | none |
+| `commit_decision` | send | none | `send-decision` |
+| `credits` | read | optional | `get-credits` |
 
 ### Sources
 
 | Source | Kind | Reads or output | Method | Cost |
 |---|---|---|---|---|
+| `openrouter.credits` | snapshot | `metric` | `credits` | free |
 
 ### Actions
 
-None.
+| Action | Effect | Preview | Commit |
+|---|---|---|---|
+| `openrouter.image` | spend | `plan_image` | `commit_image` |
+| `openrouter.speech` | spend | `plan_speech` | `commit_speech` |
+| `openrouter.video` | spend | `plan_video` | `commit_video` |
+| `openrouter.transcription` | spend | `plan_transcription` | `commit_transcription` |
+| `openrouter.message` | spend | `plan_message` | `commit_message` |
+| `openrouter.batch` | spend | `plan_batch` | `commit_batch` |
+| `openrouter.decision` | spend | `plan_decision` | `commit_decision` |
 
 ### Bus events
 
-None.
+`rpc.openrouter.changed`
 <!-- /generated:capabilities -->
 
 </details>

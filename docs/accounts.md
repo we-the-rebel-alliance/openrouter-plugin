@@ -32,9 +32,10 @@ for `https:`) or `oauth.auth_server_metadata_url`, globally or per alias under `
 
 ## Picking an account
 
-Only `probe` takes an `account`; `status` and `accounts_list` take none, and OpenRouter's pass-through tools never take one: the alias is a
-separate MCP server, so `default` is `tools["openrouter"]["<tool>"]` and `work` is
-`tools["openrouter-work"]["<tool>"]`.
+`probe`, `credits` and every `plan_*` method take an `account`; `status`, `accounts_list` and every `commit_*` take
+none, and OpenRouter's pass-through tools never take one: the alias is a separate MCP server, so `default` is
+`tools["openrouter"]["<tool>"]` and `work` is `tools["openrouter-work"]["<tool>"]`. A `commit_*` resolves its account from
+the plan its `plan_*` preview answered, so a plan made for `work` is refused by `personal`.
 
 Pass `account: "<alias>"` to `probe`. With two aliases and no account it is refused with `ACCOUNT_REQUIRED`, whose next
 step lists the aliases; an alias the plugin does not serve is `ACCOUNT_UNKNOWN`.

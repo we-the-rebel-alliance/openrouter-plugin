@@ -22,6 +22,14 @@ user's explicit media request, one agreed call at a time, and never as a diagnos
 5. The plugin sets no spending cap. The OpenRouter key's own cap is the provider-side control for the usage it covers;
    label any local estimate as an estimate.
 
+## Preview, then commit
+
+The typed pairs are the safest route: `plan_image`, `plan_speech`, `plan_video` and `plan_transcription` each answer the
+model, every input, the changes and the cost and touch nothing, and `commit_image`, `commit_speech`, `commit_video` and
+`commit_transcription` run the vendor's tool once for the account the plan was made for. Show the preview to the user,
+then commit the planId. The raw `generate-*` and `transcribe-audio` tools work too, but a preview is where the person sees
+the exact call first.
+
 ## One call, then report
 
 - Call the tool once. Do not retry, switch models, add outputs or regenerate after a timeout or a rendering problem: the

@@ -7,9 +7,10 @@ this file is silent, they decide.
 
 ## What this plugin is
 
-A tools-only connector on plugin-contract v0. OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp` owns the
+A connector on plugin-contract v0. OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp` owns the
 credentials and 31 tools. The plugin adds named accounts (one MCP server per alias, each with its own OAuth), `status`,
-`probe`, the permission rules and this documentation. It has no sources, actions, bus events or provider tools.
+`probe`, `accounts_list`, seven typed preview-then-commit spend actions over the paid MCP tools, one free
+`openrouter.credits` snapshot source, a `changed` bus event, the permission rules and this documentation.
 
 ## Names
 

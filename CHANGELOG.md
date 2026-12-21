@@ -12,6 +12,8 @@
   `get-credits` tool.
 - **One bus event.** A commit emits `changed` for `openrouter.credits`, so a dashboard refreshes after a spend.
 - `send-feedback` stays a pass-through `send` with `effect: "ask"`; it is not wrapped in a preview and a commit.
+- Pin `plugin-contract` `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`, and widen the contract pin
+  assertions to accept a prerelease tag.
 
 ## 0.0.8 (2026-12-20)
 

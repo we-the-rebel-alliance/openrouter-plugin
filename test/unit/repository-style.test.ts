@@ -162,7 +162,7 @@ test("the package names its release, its host range and its contract pin", () =>
   }
   assert.equal(pkg.version, "0.0.9", "the package version")
   assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] }, "the host range")
-  const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.10.0"
+  const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta"
   assert.equal(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"], contract, "the contract pin")
   for (const name of ["@opencode/plugin", "@opencode/sdk"]) assert.equal(pkg.devDependencies[name], "2.6.4", name)
 
@@ -170,10 +170,10 @@ test("the package names its release, its host range and its contract pin", () =>
     readonly packages: Record<string, { readonly version?: string; readonly resolved?: string }>
   }
   const pinned = lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"]
-  assert.equal(pinned?.version, "0.10.0", "the lockfile contract version")
+  assert.equal(pinned?.version, "0.0.0-beta", "the lockfile contract version")
   assert.equal(
     pinned?.resolved,
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#2b82d278d07186852382fba26b51f974f3529466",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#06404083bb6a9f201e05c95410afefcbee0ca570",
     "the lockfile contract commit",
   )
   assert.doesNotMatch(read("package-lock.json"), /git\+ssh:/u, "the lockfile resolves a dependency over ssh")
@@ -445,11 +445,11 @@ test("no page names an OpenCode release but the one the package tests", () => {
 
 test("no page restates a contract release the package does not pin", () => {
   // The pin is `package.json`'s `#v<version>`. A page that quotes another release is a stale copy of the pin.
-  const pin = /plugin-contract\.git#v(\d+\.\d+\.\d+)/u.exec(
+  const pin = /plugin-contract\.git#v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/u.exec(
     JSON.parse(read("package.json")).devDependencies["@we-the-rebel-alliance/plugin-contract"],
   )?.[1]
   assert.ok(pin !== undefined, "package.json pins no contract release tag")
-  const quoted = /plugin-contract\.git#v(\d+\.\d+\.\d+)/gu
+  const quoted = /plugin-contract\.git#v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/gu
   const stale: string[] = []
   for (const path of ["README.md", ...METADATA.filter((file) => existsSync(join(root, file))), ...docsPages()]) {
     for (const match of read(path).matchAll(quoted)) {

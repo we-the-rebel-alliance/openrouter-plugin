@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Pin `plugin-contract` `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`, and widen the contract pin
+  assertions to accept a prerelease tag.
+
 ## 0.0.9 (2026-12-21)
 
 - **Seven typed spend actions.** `openrouter.image`, `openrouter.speech`, `openrouter.video`, `openrouter.transcription`,

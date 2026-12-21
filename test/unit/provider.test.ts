@@ -101,17 +101,20 @@ const runnerCall = {
   door: "tool" as const,
 }
 
-test("a permission the host blocked keeps PERMISSION_DENIED, not a provider outage", async () => {
+test("a permission the host blocked keeps PERMISSION_DENIED, bare or wrapped in Tool.Error", async () => {
   for (const tag of ["Permission.BlockedError", "Permission.DeclinedError", "Permission.CorrectedError"]) {
-    const error = Object.assign(new Error("the person declined this call"), { _tag: tag })
-    await assert.rejects(
-      () => throwingProvider(error).run(runnerCall, "send-message", {}),
-      (thrown: unknown) => {
-        const code = (thrown as { code?: unknown }).code
-        assert.equal(code, "PERMISSION_DENIED", tag)
-        return true
-      },
-    )
+    const bare = Object.assign(new Error("the person declined this call"), { _tag: tag })
+    const wrapped = Object.assign(new Error("Tool.Error"), { _tag: "Tool.Error", name: "Tool.Error", error: bare })
+    for (const error of [bare, wrapped]) {
+      await assert.rejects(
+        () => throwingProvider(error).run(runnerCall, "send-message", {}),
+        (thrown: unknown) => {
+          const code = (thrown as { code?: unknown }).code
+          assert.equal(code, "PERMISSION_DENIED", tag)
+          return true
+        },
+      )
+    }
   }
 })
 

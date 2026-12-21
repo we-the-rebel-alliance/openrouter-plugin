@@ -267,7 +267,7 @@ const QUESTION_INPUT: JsonSchema = {
   properties: {
     type: { type: "string", enum: [...QUESTION_KINDS], title: "Kind", description: "The kind of answer: noul, choice, score or box." },
     instructions: { type: "string", title: "Instructions", minLength: 1, maxLength: CRITERION_MAX, description: "What to answer about the state." },
-    criteria: { description: "The kind's own criteria: a true and false pair, an option map, an ordered rubric, or nothing for a box." },
+    criteria: { description: "The kind's own criteria: a true and false pair, an option map, an ordered rubric, or nothing for a box or a noul." },
   },
   required: ["type", "instructions"],
   additionalProperties: false,

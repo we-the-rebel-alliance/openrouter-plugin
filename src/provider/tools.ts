@@ -78,12 +78,24 @@ async function unreachable(tool: string, server: string, state: ServerState | un
   return new ToolError("UNAVAILABLE", `OpenCode lists no OpenRouter tool ${server}_${tool}`, `Wait for ${server} to finish connecting, then try again.`)
 }
 
-/** One error's tag, from OpenCode's `Tool.Error` shape or an Effect `_tag`, so a permission refusal is not lost. */
-function tagOf(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null) return undefined
-  const record = error as { readonly _tag?: unknown; readonly tag?: unknown; readonly name?: unknown; readonly code?: unknown }
-  for (const field of [record._tag, record.tag, record.code, record.name]) if (typeof field === "string") return field
-  return undefined
+const PERMISSION_TAGS = new Set(["Permission.BlockedError", "Permission.DeclinedError", "Permission.CorrectedError"])
+
+/** True when an error, or any nested `error`/`cause` inside an OpenCode `Tool.Error`, is a host permission refusal. */
+function isPermissionRefusal(error: unknown, seen = new Set<unknown>()): boolean {
+  if (typeof error !== "object" || error === null || seen.has(error)) return false
+  seen.add(error)
+  const record = error as {
+    readonly _tag?: unknown
+    readonly tag?: unknown
+    readonly name?: unknown
+    readonly code?: unknown
+    readonly error?: unknown
+    readonly cause?: unknown
+  }
+  for (const field of [record._tag, record.tag, record.code, record.name]) {
+    if (typeof field === "string" && PERMISSION_TAGS.has(field)) return true
+  }
+  return isPermissionRefusal(record.error, seen) || isPermissionRefusal(record.cause, seen)
 }
 
 /** One error's message, unwrapped from an OpenCode `Tool.Error` that carries the real failure in its `error` field. */
@@ -98,8 +110,7 @@ function messageOf(error: unknown): string {
  * the person declined, or the host blocked the call, and that is not a provider outage.
  */
 function failureOf(tool: string, account: string, server: string, error: unknown): ToolError {
-  const tag = tagOf(error)
-  if (tag === "Permission.BlockedError" || tag === "Permission.DeclinedError" || tag === "Permission.CorrectedError") {
+  if (isPermissionRefusal(error)) {
     return new ToolError("PERMISSION_DENIED", `${server} refused ${tool} for ${account}: the person declined it or the host blocked it`, "Ask the person to allow this call; the plugin does not retry a refused one.")
   }
   return new ToolError("UNAVAILABLE", `OpenRouter's ${tool} failed for ${account}: ${messageOf(error)}`, "Read the account's status, then try again; a paid call may have completed.")

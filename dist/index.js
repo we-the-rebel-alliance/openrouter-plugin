@@ -24915,7 +24915,7 @@ var QUESTION_INPUT = {
   properties: {
     type: { type: "string", enum: [...QUESTION_KINDS], title: "Kind", description: "The kind of answer: noul, choice, score or box." },
     instructions: { type: "string", title: "Instructions", minLength: 1, maxLength: CRITERION_MAX, description: "What to answer about the state." },
-    criteria: { description: "The kind's own criteria: a true and false pair, an option map, an ordered rubric, or nothing for a box." }
+    criteria: { description: "The kind's own criteria: a true and false pair, an option map, an ordered rubric, or nothing for a box or a noul." }
   },
   required: ["type", "instructions"],
   additionalProperties: false
@@ -25146,11 +25146,15 @@ async function unreachable(tool, server, state) {
   }
   return new ToolError("UNAVAILABLE", `OpenCode lists no OpenRouter tool ${server}_${tool}`, `Wait for ${server} to finish connecting, then try again.`);
 }
-function tagOf(error2) {
-  if (typeof error2 !== "object" || error2 === null) return void 0;
+var PERMISSION_TAGS = /* @__PURE__ */ new Set(["Permission.BlockedError", "Permission.DeclinedError", "Permission.CorrectedError"]);
+function isPermissionRefusal(error2, seen = /* @__PURE__ */ new Set()) {
+  if (typeof error2 !== "object" || error2 === null || seen.has(error2)) return false;
+  seen.add(error2);
   const record4 = error2;
-  for (const field of [record4._tag, record4.tag, record4.code, record4.name]) if (typeof field === "string") return field;
-  return void 0;
+  for (const field of [record4._tag, record4.tag, record4.code, record4.name]) {
+    if (typeof field === "string" && PERMISSION_TAGS.has(field)) return true;
+  }
+  return isPermissionRefusal(record4.error, seen) || isPermissionRefusal(record4.cause, seen);
 }
 function messageOf(error2) {
   const inner = typeof error2 === "object" && error2 !== null ? error2.error : void 0;
@@ -25158,8 +25162,7 @@ function messageOf(error2) {
   return source2 instanceof Error ? source2.message : String(source2);
 }
 function failureOf2(tool, account, server, error2) {
-  const tag = tagOf(error2);
-  if (tag === "Permission.BlockedError" || tag === "Permission.DeclinedError" || tag === "Permission.CorrectedError") {
+  if (isPermissionRefusal(error2)) {
     return new ToolError("PERMISSION_DENIED", `${server} refused ${tool} for ${account}: the person declined it or the host blocked it`, "Ask the person to allow this call; the plugin does not retry a refused one.");
   }
   return new ToolError("UNAVAILABLE", `OpenRouter's ${tool} failed for ${account}: ${messageOf(error2)}`, "Read the account's status, then try again; a paid call may have completed.");

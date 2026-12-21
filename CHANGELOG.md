@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.9 (2026-12-21)
 
 - **Seven typed spend actions.** `openrouter.image`, `openrouter.speech`, `openrouter.video`, `openrouter.transcription`,
   `openrouter.message`, `openrouter.batch` and `openrouter.decision` add `plan_<kind>` previews and `commit_<kind>`

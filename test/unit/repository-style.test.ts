@@ -160,7 +160,7 @@ test("the package names its release, its host range and its contract pin", () =>
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } } }
     readonly devDependencies: Readonly<Record<string, string>>
   }
-  assert.equal(pkg.version, "0.0.8", "the package version")
+  assert.equal(pkg.version, "0.0.9", "the package version")
   assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] }, "the host range")
   const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.10.0"
   assert.equal(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"], contract, "the contract pin")

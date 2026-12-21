@@ -8,7 +8,7 @@
 import { redactReason } from "@we-the-rebel-alliance/plugin-contract/accounts"
 
 /** The contract codes a tool call answers with. */
-type ToolErrorCode = "UNAVAILABLE" | "NEEDS_SIGN_IN"
+type ToolErrorCode = "UNAVAILABLE" | "NEEDS_SIGN_IN" | "PERMISSION_DENIED"
 
 /** A call that did not run: the contract's code, what happened, and what to do next. */
 export class ToolError extends Error {

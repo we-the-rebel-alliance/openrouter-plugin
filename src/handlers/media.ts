@@ -15,7 +15,7 @@ import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest
 import { COMMIT_INPUT, type MethodCall, type MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { answerText, stringAt } from "../provider/answer.ts"
 import type { ToolResult } from "../provider/tools.ts"
-import { commitSchema, nudge, plannedPlan, planAnswer, planSchema, TRUST, type PlanAnswer } from "./spend.ts"
+import { commitSchema, nudge, plannedPlan, planAnswer, planSchema, rechecked, TRUST, type PlanAnswer } from "./spend.ts"
 import {
   checkBudget,
   invalid,
@@ -25,10 +25,11 @@ import {
   optionalEnum,
   optionalInteger,
   optionalPositive,
+  optionalProse,
   optionalText,
   optionalUrl,
   optionalUrls,
-  requiredText,
+  requiredProse,
 } from "./validate.ts"
 import type { HandlerRuntime } from "./index.ts"
 
@@ -55,7 +56,7 @@ const PROMPT_MAX = 8_000
 const INSTRUCTIONS_MAX = 1_000
 const SPEECH_MAX = 4_000
 /** The most base64 audio characters one request may carry, inside the plan's own budget. */
-const AUDIO_MAX = 60_000
+const AUDIO_MAX = 44_000
 
 /** A spend cost line: what bills, and that the amount depends on the model the person chose. */
 const costOf = (what: string) =>
@@ -87,6 +88,7 @@ function reported(model: string, account: string, answer: ToolResult): Record<st
   return {
     account,
     model,
+    trust: TRUST,
     ...(id === undefined ? {} : { id }),
     ...(generationID === undefined ? {} : { generation_id: generationID }),
     ...(jobID === undefined ? {} : { job_id: jobID }),
@@ -129,7 +131,7 @@ const IMAGE_INPUT: JsonSchema = {
 function imageRequest(input: Readonly<Record<string, unknown>>): Record<string, unknown> {
   onlyKeys(input, IMAGE_KEYS)
   const model = modelOf(input.model)
-  const prompt = requiredText(input.prompt, "prompt", PROMPT_MAX)
+  const prompt = requiredProse(input.prompt, "prompt", PROMPT_MAX)
   const aspect = optionalEnum(input, "aspect_ratio", ASPECT_RATIOS)
   const resolution = optionalEnum(input, "resolution", RESOLUTIONS)
   const references = optionalUrls(input, "reference_image_urls", 16)
@@ -179,9 +181,9 @@ const SPEECH_INPUT: JsonSchema = {
 function speechRequest(input: Readonly<Record<string, unknown>>): Record<string, unknown> {
   onlyKeys(input, SPEECH_KEYS)
   const model = modelOf(input.model)
-  const text = requiredText(input.input, "input", SPEECH_MAX)
+  const text = requiredProse(input.input, "input", SPEECH_MAX)
   const voice = optionalText(input, "voice", 200)
-  const instructions = optionalText(input, "instructions", INSTRUCTIONS_MAX)
+  const instructions = optionalProse(input, "instructions", INSTRUCTIONS_MAX)
   const format = optionalEnum(input, "response_format", SPEECH_FORMATS)
   const speed = optionalPositive(input, "speed")
   const request = {
@@ -254,7 +256,7 @@ const VIDEO_INPUT: JsonSchema = {
 function videoRequest(input: Readonly<Record<string, unknown>>): Record<string, unknown> {
   onlyKeys(input, VIDEO_KEYS)
   const model = modelOf(input.model)
-  const prompt = optionalText(input, "prompt", PROMPT_MAX)
+  const prompt = optionalProse(input, "prompt", PROMPT_MAX)
   const duration = optionalInteger(input, "duration", 1, Number.MAX_SAFE_INTEGER)
   const resolution = optionalEnum(input, "resolution", VIDEO_RESOLUTIONS)
   const aspect = optionalEnum(input, "aspect_ratio", VIDEO_RATIOS)
@@ -392,7 +394,7 @@ const PAIRS: Readonly<Record<string, MediaPair>> = {
 /** The output one commit answers: the vendor's own reported fields, and the transcript's text where it has one. */
 async function commitMedia(runtime: HandlerRuntime, call: MethodCall, pair: MediaPair, plan: PlanAnswer): Promise<Record<string, unknown>> {
   // The commit re-runs the preview's own checks on the plan's values, so a plan edited after the preview is refused.
-  const request = pair.check(plan.request)
+  const request = rechecked(pair.check, plan, plan.method)
   const answer = await runtime.tools.run(call, pair.tool, request)
   const found = reported(String(request.model), call.account, answer)
   const text = pair.readsText === true ? answerText(answer) : undefined

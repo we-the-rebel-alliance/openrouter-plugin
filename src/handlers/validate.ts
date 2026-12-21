@@ -22,6 +22,17 @@ export const plain = (value: unknown): value is Record<string, unknown> =>
 // biome-ignore lint/suspicious/noControlCharactersInRegex: a vendor field is plain text, and its control characters are what this refuses
 const CONTROL = /[\u0000-\u001f\u007f]/
 
+/**
+ * A control character a multi-line field may not hold: every one except tab, newline and carriage return, and the
+ * Windows pair is normalised to `\n` before the check. A prompt, a message or a system prompt is prose, and a person
+ * writes prose over several lines; a NUL, an escape or a vertical tab is not prose.
+ */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the characters this refuses are exactly what it names
+const MULTILINE_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
+
+/** One multi-line value, with `\r\n` and a lone `\r` normalised to `\n`, so a refusal never depends on a line ending. */
+const multiLine = (value: string): string => value.replace(/\r\n?/g, "\n")
+
 /** The keys a caller may pass, and nothing else: an unknown key is refused rather than dropped. */
 export function onlyKeys(input: Readonly<Record<string, unknown>>, allowed: readonly string[]): void {
   const unknown = Object.keys(input).filter((key) => !allowed.includes(key))
@@ -32,25 +43,44 @@ export function onlyKeys(input: Readonly<Record<string, unknown>>, allowed: read
   )
 }
 
-/** One required text field, trimmed, of 1 to `max` characters. */
-export function requiredText(value: unknown, field: string, max: number): string {
+/** One required text field, trimmed, of 1 to `max` characters, on one line of plain text. */
+function singleLine(value: unknown, field: string, max: number): string {
+  return checkedText(value, field, max, CONTROL, "one line of plain text")
+}
+
+/**
+ * One required prose field: a prompt, a message, a system prompt or a state. It may hold `\n` and `\t`, with `\r\n`
+ * normalised to `\n`, and it still refuses every other control character.
+ */
+export function requiredProse(value: unknown, field: string, max: number): string {
+  return checkedText(value, field, max, MULTILINE_CONTROL, "plain text of one or more lines")
+}
+
+/** The shared body of every text check: a trimmed value of 1 to `max` characters with no refused control character. */
+function checkedText(value: unknown, field: string, max: number, refused: RegExp, shape: string): string {
   if (typeof value !== "string") throw invalid(`the ${field} is not text`, `Pass ${field} as text of 1 to ${max} characters.`)
-  const found = value.trim()
+  const found = multiLine(value.trim())
   if (found === "") throw invalid(`the ${field} is empty`, `Pass ${field} as text of 1 to ${max} characters.`)
   if (found.length > max) throw invalid(`the ${field} is ${found.length} characters, over ${max}`, `Keep ${field} to ${max} characters or fewer.`)
-  if (CONTROL.test(found)) throw invalid(`the ${field} holds a control character`, `Pass ${field} as one line of plain text.`)
+  if (refused.test(found)) throw invalid(`the ${field} holds a control character`, `Pass ${field} as ${shape}.`)
   return found
 }
 
 /** An optional text field: absent is undefined, and a present but empty value is refused. */
 export function optionalText(input: Readonly<Record<string, unknown>>, field: string, max: number): string | undefined {
   if (!Object.hasOwn(input, field)) return undefined
-  return requiredText(input[field], field, max)
+  return singleLine(input[field], field, max)
+}
+
+/** An optional prose field: absent is undefined, and a present but empty value is refused. */
+export function optionalProse(input: Readonly<Record<string, unknown>>, field: string, max: number): string | undefined {
+  if (!Object.hasOwn(input, field)) return undefined
+  return requiredProse(input[field], field, max)
 }
 
 /** One required model slug: no space, no control character, 1 to 200 characters. */
 export function modelOf(value: unknown): string {
-  const found = requiredText(value, "model", 200)
+  const found = singleLine(value, "model", 200)
   if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]*$/.test(found)) {
     throw invalid(`the model ${JSON.stringify(found)} is not a model slug`, "Pass the slug list-models returns, such as openai/gpt-5-mini.")
   }
@@ -59,7 +89,7 @@ export function modelOf(value: unknown): string {
 
 /** One required identifier of the vendor's own: no space, 1 to `max` characters. */
 export function idOf(value: unknown, field: string, max: number): string {
-  const found = requiredText(value, field, max)
+  const found = singleLine(value, field, max)
   if (/\s/.test(found)) throw invalid(`the ${field} holds a space`, `Pass ${field} as one identifier, without a space.`)
   return found
 }
@@ -84,7 +114,7 @@ export function optionalEnum(
 
 /** One URL the vendor fetches: an https address, or a data URL, of 1 to 2048 characters. */
 function urlOf(value: unknown, field: string): string {
-  const found = requiredText(value, field, 2048)
+  const found = singleLine(value, field, 2048)
   if (!/^(?:https:\/\/|data:)/.test(found)) {
     throw invalid(`the ${field} is not an https or data URL`, `Pass ${field} as an https address, or a data URL, of at most 2048 characters.`)
   }
@@ -143,7 +173,7 @@ export function optionalTextList(
   const value = input[field]
   if (!Array.isArray(value) || value.length === 0) throw invalid(`the ${field} is not a list of at least one value`, `Pass ${field} as a list of 1 to ${max} values.`)
   if (value.length > max) throw invalid(`the ${field} holds ${value.length} values, over ${max}`, `Pass at most ${max} values.`)
-  return value.map((entry) => requiredText(entry, `${field} value`, each))
+  return value.map((entry) => singleLine(entry, `${field} value`, each))
 }
 
 /** An optional list of URLs, at most `max` of them. */

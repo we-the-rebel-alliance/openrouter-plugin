@@ -41,18 +41,45 @@ function textParts(content: readonly unknown[]): readonly string[] {
 }
 
 /**
- * The text an answer carries, from a string output or its text parts, or undefined. A text part that holds a JSON object
- * contributes its own `text` field, which is what a vendor's structured result reads as one line of text.
+ * The text an answer carries, from a string output, a structured object, or its text parts, or undefined.
+ *
+ * OpenCode's MCP executor answers either `content` parts or a structured `output` object (`structuredContent`). A
+ * structured object is read by its own fields: `text` for a transcript, `answers` for a decision, and a nested `data`
+ * object's `text` when the vendor wraps it. A text part that holds a JSON object contributes its own `text` field.
  */
 export function answerText(value: unknown): string | undefined {
   if (!record(value)) return undefined
   const output = value.output
   if (typeof output === "string" && output !== "") return output
+  if (record(output)) {
+    const structured = structuredText(output)
+    if (structured !== undefined) return structured
+  }
   const content = value.content
   const parts = typeof content === "string" ? [content] : Array.isArray(content) ? textParts(content) : []
   if (parts.length === 0) return undefined
   const joined = parts.map(innerText).join("\n")
   return joined.trim() === "" ? undefined : joined
+}
+
+/**
+ * The text a structured answer object carries, read by the vendor's own field names, or undefined.
+ *
+ * `send-decision` answers an `answers` map, so the map is serialised rather than dropped: a decision's answer is what
+ * the question asked for, and losing it would answer `undefined` for a paid call that succeeded.
+ */
+function structuredText(output: Record<string, unknown>): string | undefined {
+  const direct = text(output.text) ?? text(output.transcript)
+  if (direct !== undefined) return direct
+  const answers = output.answers
+  if (record(answers) && Object.keys(answers).length > 0) return JSON.stringify(answers)
+  const data = record(output.data) ? (output.data as Record<string, unknown>) : undefined
+  if (data === undefined) return undefined
+  const nested = text(data.text) ?? text(data.transcript)
+  if (nested !== undefined) return nested
+  const nestedAnswers = data.answers
+  if (record(nestedAnswers) && Object.keys(nestedAnswers).length > 0) return JSON.stringify(nestedAnswers)
+  return undefined
 }
 
 /** One text part: its own text, or the `text` field of the JSON object it carries. */

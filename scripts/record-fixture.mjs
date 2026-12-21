@@ -32,7 +32,7 @@ const MANIFEST_HASH = `sha256:${"a".repeat(64)}`
 
 /** The two answers every recorded grant case is signed for: the act and its commit capability. */
 const GRANTED_ACTION = "openrouter.image"
-const GRANTED_CAPABILITY = "commit_image"
+const GRANTED_CAPABILITY = "openrouter.commit_image"
 
 /**
  * The committed grants section, or a fresh one when there is none. A grant is signed by a private key this repository
@@ -155,7 +155,7 @@ const ANSWERS = {
   "transcribe-audio": { data: { text: "A short fixture transcript.", id: "gen-stt-fixture-1", language: "en" } },
   "send-message": { data: { id: "gen-chat-fixture-1", generation_id: "gen-chat-fixture-1" } },
   "send-batch": { data: { id: "batch_fixture_1", status: "validating" } },
-  "send-decision": { data: { id: "gen-decision-fixture-1", generation_id: "gen-decision-fixture-1" } },
+  "send-decision": { data: { id: "gen-decision-fixture-1", generation_id: "gen-decision-fixture-1", answers: { release: { answer: true } } } },
   "get-credits": { data: { total_credits: 20, total_usage: 7.5 } },
 }
 

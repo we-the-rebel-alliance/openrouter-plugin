@@ -46,8 +46,15 @@ const DESCRIPTION =
   "purchased and used totals behind it. It makes one free credits read, and it answers the `metric` snapshot a " +
   "dashboard binds to the `openrouter.credits` source."
 
-/** Two decimals, as a money figure reads, and never a negative remainder. */
-const money = (value: number): number => Math.round(value * 100) / 100
+/**
+ * Two decimals, as a money figure reads. Rounding is done on the decimal text rather than by multiplying by 100, so a
+ * very large vendor figure stays a finite number instead of overflowing to `Infinity`, and a value that is still not
+ * finite (which `number()` never passes) reads as zero rather than as `null`.
+ */
+const money = (value: number): number => {
+  const rounded = Number(value.toFixed(2))
+  return Number.isFinite(rounded) ? rounded : 0
+}
 
 /** What one credits answer holds: the two totals, when the vendor names both. */
 interface Totals {

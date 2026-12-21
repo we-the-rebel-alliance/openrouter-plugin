@@ -12148,7 +12148,7 @@ var memo = {
   attach(inst) {
     var _a3;
     let isRecursiveInst;
-    let rechecked = false;
+    let rechecked2 = false;
     let lastCtx;
     let lastBucket;
     (_a3 = inst._zod).deferred ?? (_a3.deferred = []);
@@ -12163,10 +12163,10 @@ var memo = {
               inst._zod.run = base;
             return base(payload, ctx);
           }
-          if (walked === PROVEN || rechecked)
+          if (walked === PROVEN || rechecked2)
             isRecursiveInst = true;
           else
-            rechecked = true;
+            rechecked2 = true;
         }
         const input = payload.value;
         if (!isRef(input))
@@ -23946,11 +23946,28 @@ function answerText(value) {
   if (!record3(value)) return void 0;
   const output = value.output;
   if (typeof output === "string" && output !== "") return output;
+  if (record3(output)) {
+    const structured = structuredText(output);
+    if (structured !== void 0) return structured;
+  }
   const content = value.content;
   const parts = typeof content === "string" ? [content] : Array.isArray(content) ? textParts(content) : [];
   if (parts.length === 0) return void 0;
   const joined = parts.map(innerText).join("\n");
   return joined.trim() === "" ? void 0 : joined;
+}
+function structuredText(output) {
+  const direct = text3(output.text) ?? text3(output.transcript);
+  if (direct !== void 0) return direct;
+  const answers = output.answers;
+  if (record3(answers) && Object.keys(answers).length > 0) return JSON.stringify(answers);
+  const data = record3(output.data) ? output.data : void 0;
+  if (data === void 0) return void 0;
+  const nested = text3(data.text) ?? text3(data.transcript);
+  if (nested !== void 0) return nested;
+  const nestedAnswers = data.answers;
+  if (record3(nestedAnswers) && Object.keys(nestedAnswers).length > 0) return JSON.stringify(nestedAnswers);
+  return void 0;
 }
 function innerText(part) {
   const trimmed = part.trim();
@@ -24022,7 +24039,10 @@ var INPUT = {
   additionalProperties: false
 };
 var DESCRIPTION = "Read this OpenRouter account's credit balance as a metric snapshot: the credit remaining in US dollars, and the purchased and used totals behind it. It makes one free credits read, and it answers the `metric` snapshot a dashboard binds to the `openrouter.credits` source.";
-var money = (value) => Math.round(value * 100) / 100;
+var money = (value) => {
+  const rounded = Number(value.toFixed(2));
+  return Number.isFinite(rounded) ? rounded : 0;
+};
 function totalsOf(answer) {
   const data = answerData(answer);
   if (data === void 0) return void 0;
@@ -24067,6 +24087,8 @@ function invalid(what, next) {
 }
 var plain8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var CONTROL3 = /[\u0000-\u001f\u007f]/;
+var MULTILINE_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+var multiLine = (value) => value.replace(/\r\n?/g, "\n");
 function onlyKeys(input, allowed) {
   const unknown2 = Object.keys(input).filter((key) => !allowed.includes(key));
   if (unknown2.length === 0) return;
@@ -24075,27 +24097,37 @@ function onlyKeys(input, allowed) {
     `Pass only ${allowed.join(", ")}.`
   );
 }
-function requiredText(value, field, max) {
+function singleLine(value, field, max) {
+  return checkedText(value, field, max, CONTROL3, "one line of plain text");
+}
+function requiredProse(value, field, max) {
+  return checkedText(value, field, max, MULTILINE_CONTROL, "plain text of one or more lines");
+}
+function checkedText(value, field, max, refused, shape) {
   if (typeof value !== "string") throw invalid(`the ${field} is not text`, `Pass ${field} as text of 1 to ${max} characters.`);
-  const found = value.trim();
+  const found = multiLine(value.trim());
   if (found === "") throw invalid(`the ${field} is empty`, `Pass ${field} as text of 1 to ${max} characters.`);
   if (found.length > max) throw invalid(`the ${field} is ${found.length} characters, over ${max}`, `Keep ${field} to ${max} characters or fewer.`);
-  if (CONTROL3.test(found)) throw invalid(`the ${field} holds a control character`, `Pass ${field} as one line of plain text.`);
+  if (refused.test(found)) throw invalid(`the ${field} holds a control character`, `Pass ${field} as ${shape}.`);
   return found;
 }
 function optionalText(input, field, max) {
   if (!Object.hasOwn(input, field)) return void 0;
-  return requiredText(input[field], field, max);
+  return singleLine(input[field], field, max);
+}
+function optionalProse(input, field, max) {
+  if (!Object.hasOwn(input, field)) return void 0;
+  return requiredProse(input[field], field, max);
 }
 function modelOf(value) {
-  const found = requiredText(value, "model", 200);
+  const found = singleLine(value, "model", 200);
   if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]*$/.test(found)) {
     throw invalid(`the model ${JSON.stringify(found)} is not a model slug`, "Pass the slug list-models returns, such as openai/gpt-5-mini.");
   }
   return found;
 }
 function idOf(value, field, max) {
-  const found = requiredText(value, field, max);
+  const found = singleLine(value, field, max);
   if (/\s/.test(found)) throw invalid(`the ${field} holds a space`, `Pass ${field} as one identifier, without a space.`);
   return found;
 }
@@ -24110,7 +24142,7 @@ function optionalEnum(input, field, values) {
   return enumOf(input[field], field, values);
 }
 function urlOf(value, field) {
-  const found = requiredText(value, field, 2048);
+  const found = singleLine(value, field, 2048);
   if (!/^(?:https:\/\/|data:)/.test(found)) {
     throw invalid(`the ${field} is not an https or data URL`, `Pass ${field} as an https address, or a data URL, of at most 2048 characters.`);
   }
@@ -24146,7 +24178,7 @@ function optionalTextList(input, field, max, each) {
   const value = input[field];
   if (!Array.isArray(value) || value.length === 0) throw invalid(`the ${field} is not a list of at least one value`, `Pass ${field} as a list of 1 to ${max} values.`);
   if (value.length > max) throw invalid(`the ${field} holds ${value.length} values, over ${max}`, `Pass at most ${max} values.`);
-  return value.map((entry) => requiredText(entry, `${field} value`, each));
+  return value.map((entry) => singleLine(entry, `${field} value`, each));
 }
 function optionalUrls(input, field, max) {
   if (!Object.hasOwn(input, field)) return void 0;
@@ -24192,6 +24224,14 @@ function planAnswer2(method, output, changes, cost2, request, reaches = []) {
     trust: TRUST2,
     request
   };
+}
+function rechecked(check2, plan, method) {
+  try {
+    return check2(plan.request);
+  } catch (error2) {
+    if (error2 instanceof RegisterError && error2.refusal.code === "INPUT_INVALID") throw planRefusal(method);
+    throw error2;
+  }
 }
 function planSchema(output) {
   return {
@@ -24308,7 +24348,7 @@ var TIMESTAMPS = ["segment", "word"];
 var PROMPT_MAX = 8e3;
 var INSTRUCTIONS_MAX = 1e3;
 var SPEECH_MAX = 4e3;
-var AUDIO_MAX = 6e4;
+var AUDIO_MAX = 44e3;
 var costOf = (what) => `One ${what} bills this account's OpenRouter credit; the amount depends on the model and the output, and OpenRouter bills the generation it returns. The plugin sets no cap.`;
 var MEDIA_OUTPUT = {
   type: "object",
@@ -24333,6 +24373,7 @@ function reported(model, account, answer) {
   return {
     account,
     model,
+    trust: TRUST2,
     ...id === void 0 ? {} : { id },
     ...generationID === void 0 ? {} : { generation_id: generationID },
     ...jobID === void 0 ? {} : { job_id: jobID },
@@ -24367,7 +24408,7 @@ var IMAGE_INPUT = {
 function imageRequest(input) {
   onlyKeys(input, IMAGE_KEYS);
   const model = modelOf(input.model);
-  const prompt = requiredText(input.prompt, "prompt", PROMPT_MAX);
+  const prompt = requiredProse(input.prompt, "prompt", PROMPT_MAX);
   const aspect = optionalEnum(input, "aspect_ratio", ASPECT_RATIOS);
   const resolution = optionalEnum(input, "resolution", RESOLUTIONS);
   const references = optionalUrls(input, "reference_image_urls", 16);
@@ -24411,9 +24452,9 @@ var SPEECH_INPUT = {
 function speechRequest(input) {
   onlyKeys(input, SPEECH_KEYS);
   const model = modelOf(input.model);
-  const text4 = requiredText(input.input, "input", SPEECH_MAX);
+  const text4 = requiredProse(input.input, "input", SPEECH_MAX);
   const voice = optionalText(input, "voice", 200);
-  const instructions = optionalText(input, "instructions", INSTRUCTIONS_MAX);
+  const instructions = optionalProse(input, "instructions", INSTRUCTIONS_MAX);
   const format = optionalEnum(input, "response_format", SPEECH_FORMATS);
   const speed = optionalPositive(input, "speed");
   const request = {
@@ -24480,7 +24521,7 @@ var VIDEO_INPUT = {
 function videoRequest(input) {
   onlyKeys(input, VIDEO_KEYS);
   const model = modelOf(input.model);
-  const prompt = optionalText(input, "prompt", PROMPT_MAX);
+  const prompt = optionalProse(input, "prompt", PROMPT_MAX);
   const duration3 = optionalInteger(input, "duration", 1, Number.MAX_SAFE_INTEGER);
   const resolution = optionalEnum(input, "resolution", VIDEO_RESOLUTIONS);
   const aspect = optionalEnum(input, "aspect_ratio", VIDEO_RATIOS);
@@ -24595,7 +24636,7 @@ var PAIRS = {
   }
 };
 async function commitMedia(runtime, call, pair, plan) {
-  const request = pair.check(plan.request);
+  const request = rechecked(pair.check, plan, plan.method);
   const answer = await runtime.tools.run(call, pair.tool, request);
   const found = reported(String(request.model), call.account, answer);
   const text4 = pair.readsText === true ? answerText(answer) : void 0;
@@ -24676,6 +24717,7 @@ function probeHandler(runtime) {
 // src/handlers/send.ts
 var MESSAGE_MAX = 32e3;
 var SYSTEM_MAX = 16e3;
+var STATE_MAX = 32e3;
 var costOf2 = (what) => `One ${what} bills this account's OpenRouter credit; the amount depends on the model, the tokens and the provider OpenRouter routes to. The plugin sets no cap.`;
 var SEND_OUTPUT = {
   type: "object",
@@ -24698,6 +24740,7 @@ function reported2(model, account, answer) {
   return {
     account,
     model,
+    trust: TRUST2,
     ...id === void 0 ? {} : { id },
     ...generationID === void 0 ? {} : { generation_id: generationID },
     ...status === void 0 ? {} : { status }
@@ -24752,8 +24795,8 @@ function providerOf(value) {
 function messageRequest(input) {
   onlyKeys(input, MESSAGE_KEYS);
   const model = modelOf(input.model);
-  const message2 = requiredText(input.message, "message", MESSAGE_MAX);
-  const system = optionalText(input, "system", SYSTEM_MAX);
+  const message2 = requiredProse(input.message, "message", MESSAGE_MAX);
+  const system = optionalProse(input, "system", SYSTEM_MAX);
   const provider = Object.hasOwn(input, "provider") ? providerOf(input.provider) : void 0;
   const effort = optionalEnum(input, "reasoning_effort", REASONING_EFFORTS);
   const maxTokens = optionalInteger(input, "max_tokens", 1, Number.MAX_SAFE_INTEGER);
@@ -24896,7 +24939,7 @@ var DECISION_INPUT = {
 function stateOf(value) {
   if (typeof value === "string") {
     if (value.trim() === "") throw invalid("the state is empty", "Pass state as a non-empty string, or a JSON object or array.");
-    return value;
+    return requiredProse(value, "state", STATE_MAX);
   }
   if (Array.isArray(value)) {
     if (value.length === 0) throw invalid("the state is an empty list", "Pass state with at least one entry.");
@@ -24910,19 +24953,22 @@ function criteriaOf(kind, value, id) {
     if (value !== void 0) throw invalid(`the box question ${id} carries criteria`, "A box question takes instructions only: the image is the state.");
     return void 0;
   }
-  if (value === void 0) throw invalid(`the ${kind} question ${id} carries no criteria`, `Pass criteria for the ${kind} question ${id}.`);
+  if (value === void 0) {
+    if (kind === "noul") return void 0;
+    throw invalid(`the ${kind} question ${id} carries no criteria`, `Pass criteria for the ${kind} question ${id}.`);
+  }
   if (kind === "noul") {
     if (!plain8(value)) throw invalid(`the noul question ${id} has criteria that are not an object`, "Pass criteria as true and false strings.");
     onlyKeys(value, ["true", "false"]);
     return {
-      true: requiredText(value.true, `questions.${id}.criteria.true`, CRITERION_MAX),
-      false: requiredText(value.false, `questions.${id}.criteria.false`, CRITERION_MAX)
+      true: requiredProse(value.true, `questions.${id}.criteria.true`, CRITERION_MAX),
+      false: requiredProse(value.false, `questions.${id}.criteria.false`, CRITERION_MAX)
     };
   }
   if (kind === "score") {
     if (!Array.isArray(value) || value.length === 0) throw invalid(`the score question ${id} has no rubric`, "Pass criteria as an ordered list of levels, lowest first.");
     if (value.length > 20) throw invalid(`the score question ${id} has ${value.length} levels, over 20`, "Keep a rubric to 20 levels or fewer.");
-    return value.map((entry, at) => requiredText(entry, `questions.${id}.criteria[${at}]`, CRITERION_MAX));
+    return value.map((entry, at) => requiredProse(entry, `questions.${id}.criteria[${at}]`, CRITERION_MAX));
   }
   if (!plain8(value)) throw invalid(`the choice question ${id} has criteria that are not an object`, "Pass criteria as an option key to description map.");
   const options = {};
@@ -24934,7 +24980,7 @@ function criteriaOf(kind, value, id) {
     if (typeof description === "string" && description.length > CRITERION_MAX) {
       throw invalid(`the choice question ${id} option ${key} is ${description.length} characters, over ${CRITERION_MAX}`, `Keep each option to ${CRITERION_MAX} characters or fewer.`);
     }
-    options[key] = description;
+    options[key] = description === null ? null : requiredProse(description, `questions.${id}.criteria.${key}`, CRITERION_MAX);
   }
   return options;
 }
@@ -24950,7 +24996,7 @@ function questionsOf(value) {
     if (!plain8(question)) throw invalid(`the question ${id} is not an object`, "Pass each question as type, instructions and, where it needs one, criteria.");
     onlyKeys(question, ["type", "instructions", "criteria"]);
     const kind = enumOf(question.type, `questions.${id}.type`, QUESTION_KINDS);
-    const instructions = requiredText(question.instructions, `questions.${id}.instructions`, CRITERION_MAX);
+    const instructions = requiredProse(question.instructions, `questions.${id}.instructions`, CRITERION_MAX);
     const criteria = criteriaOf(kind, question.criteria, id);
     questions[id] = { type: kind, instructions, ...criteria === void 0 ? {} : { criteria } };
   }
@@ -24986,7 +25032,7 @@ var PAIRS2 = {
   decision: { tool: "send-decision", action: "openrouter.decision", input: DECISION_INPUT, check: decisionRequest, plan: decisionPlan }
 };
 async function commitSend(runtime, call, pair, plan) {
-  const request = pair.check(plan.request);
+  const request = rechecked(pair.check, plan, plan.method);
   const answer = await runtime.tools.run(call, pair.tool, request);
   const found = reported2(String(request.model), call.account, answer);
   const text4 = answerText(answer);
@@ -25100,6 +25146,24 @@ async function unreachable(tool, server, state) {
   }
   return new ToolError("UNAVAILABLE", `OpenCode lists no OpenRouter tool ${server}_${tool}`, `Wait for ${server} to finish connecting, then try again.`);
 }
+function tagOf(error2) {
+  if (typeof error2 !== "object" || error2 === null) return void 0;
+  const record4 = error2;
+  for (const field of [record4._tag, record4.tag, record4.code, record4.name]) if (typeof field === "string") return field;
+  return void 0;
+}
+function messageOf(error2) {
+  const inner = typeof error2 === "object" && error2 !== null ? error2.error : void 0;
+  const source2 = inner instanceof Error ? inner : error2;
+  return source2 instanceof Error ? source2.message : String(source2);
+}
+function failureOf2(tool, account, server, error2) {
+  const tag = tagOf(error2);
+  if (tag === "Permission.BlockedError" || tag === "Permission.DeclinedError" || tag === "Permission.CorrectedError") {
+    return new ToolError("PERMISSION_DENIED", `${server} refused ${tool} for ${account}: the person declined it or the host blocked it`, "Ask the person to allow this call; the plugin does not retry a refused one.");
+  }
+  return new ToolError("UNAVAILABLE", `OpenRouter's ${tool} failed for ${account}: ${messageOf(error2)}`, "Read the account's status, then try again; a paid call may have completed.");
+}
 function createProvider(tools, servers) {
   async function stateOf2(account) {
     const name = serverName(account);
@@ -25119,7 +25183,7 @@ function createProvider(tools, servers) {
         if (call.signal.aborted) throw error2;
         const state = await stateOf2(call.account);
         if (state?.status.status === "needs_auth") throw new ToolError("NEEDS_SIGN_IN", `${server} refused the call and needs a sign-in`, signInNext(server));
-        throw new ToolError("UNAVAILABLE", `OpenRouter's ${tool} failed for ${call.account}: ${error2 instanceof Error ? error2.message : String(error2)}`, "Read the account's status, then try again; a paid call may have completed.");
+        throw failureOf2(tool, call.account, server, error2);
       }
     },
     async offers(account, tool) {

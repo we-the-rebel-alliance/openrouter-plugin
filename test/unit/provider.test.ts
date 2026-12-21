@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createMcpProvider, MCP_URL, serverConfig, serverLabel, serverName, signalOf, type McpServerEntry } from "../../src/provider/mcp.ts"
+import { createProvider } from "../../src/provider/tools.ts"
 import { entry } from "../support/handlers.ts"
 
 function providerFor(entries: readonly McpServerEntry[]) {
@@ -70,4 +71,59 @@ test("the server name and the probe label follow the contract's one naming rule"
 test("every alias signs in to the one hosted MCP URL with its own OAuth, and the config carries no display field", () => {
   assert.deepEqual(serverConfig(), { type: "remote", url: MCP_URL, oauth: {} })
   assert.equal(MCP_URL, "https://mcp.openrouter.ai/mcp")
+})
+
+// ── The tool executor's own errors ────────────────────────────────────
+
+/** A provider whose one tool throws `error`, over two connected aliases. */
+function throwingProvider(error: unknown) {
+  const executor = {
+    id: "openrouter-work_send-message",
+    async execute(): Promise<never> {
+      throw error
+    },
+  }
+  return createProvider(
+    { list: async () => [executor] },
+    { list: async () => ({ data: [entry("work")] }) },
+  )
+}
+
+/** One call the runner needs: a cancelled-free signal and a no-op progress. */
+const runnerCall = {
+  account: "work",
+  sessionID: "ses_test",
+  agent: "build",
+  messageID: "msg_test",
+  id: "call_test",
+  signal: new AbortController().signal,
+  progress: async () => undefined,
+  door: "tool" as const,
+}
+
+test("a permission the host blocked keeps PERMISSION_DENIED, not a provider outage", async () => {
+  for (const tag of ["Permission.BlockedError", "Permission.DeclinedError", "Permission.CorrectedError"]) {
+    const error = Object.assign(new Error("the person declined this call"), { _tag: tag })
+    await assert.rejects(
+      () => throwingProvider(error).run(runnerCall, "send-message", {}),
+      (thrown: unknown) => {
+        const code = (thrown as { code?: unknown }).code
+        assert.equal(code, "PERMISSION_DENIED", tag)
+        return true
+      },
+    )
+  }
+})
+
+test("an OpenCode Tool.Error is unwrapped, so its own message reaches the refusal", async () => {
+  const error = Object.assign(new Error("Tool.Error"), { _tag: "Tool.Error", error: new Error("the vendor timed out") })
+  await assert.rejects(
+    () => throwingProvider(error).run(runnerCall, "send-message", {}),
+    (thrown: unknown) => {
+      const refusal = thrown as { code?: unknown; message?: unknown }
+      assert.equal(refusal.code, "UNAVAILABLE")
+      assert.match(String(refusal.message), /the vendor timed out/)
+      return true
+    },
+  )
 })

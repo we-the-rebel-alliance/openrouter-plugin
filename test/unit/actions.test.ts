@@ -230,8 +230,8 @@ test("a commit refuses a plan whose vendor values no longer pass the schema", as
   assert.ok(handler !== undefined)
   const mutated = { ...planned, request: { ...planned.request, aspect_ratio: "28:9" } }
   const refusal = await refusalOf(() => handler.run({ planId: "plan_mutated_1" }, { ...callFor("work"), plan: mutated }))
-  assert.equal(refusal.code, "INPUT_INVALID")
-  assert.match(refusal.message, /aspect_ratio/)
+  assert.equal(refusal.code, "PLAN_INVALID")
+  assert.match(refusal.message, /not the one commit_image's preview answered/)
   assert.equal(runtime.fake.calls.length, 0)
 })
 
@@ -431,4 +431,329 @@ test("a commit emits changed for the credits source its action applies to", asyn
   }
   await handler.run({ planId: "plan_bus_1" }, { ...callFor("work"), plan: planned, bus })
   assert.deepEqual(sent.map((item) => [item.event, item.data.capability, item.data.account]), [["changed", "openrouter.credits", "work"]])
+})
+
+// ── The real register, a signed grant and act() ───────────────────────
+
+/** The fake vendor answer each action's commit reads, so a real commit answers a full output. */
+const VENDOR_ANSWERS: Readonly<Record<string, Record<string, unknown>>> = {
+  "generate-image": { data: { id: "gen-img-act-1", generation_id: "gen-img-act-1" } },
+  "generate-speech": { data: { id: "gen-audio-act-1", generation_id: "gen-audio-act-1" } },
+  "generate-video": { data: { job_id: "gen-vid-act-1", status: "pending" } },
+  "transcribe-audio": { data: { id: "gen-stt-act-1", text: "A short transcript." } },
+  "send-message": { data: { id: "gen-chat-act-1", generation_id: "gen-chat-act-1" } },
+  "send-batch": { data: { id: "batch-act-1", status: "validating" } },
+  "send-decision": { data: { id: "gen-decision-act-1", answers: { ship: { answer: true } } } },
+}
+
+/** One action's fixture: its act id, its commit capability, and the vendor tool it runs. */
+interface ActCase {
+  readonly id: string
+  readonly preview: string
+  readonly commit: string
+  readonly tool: string
+}
+
+/** The seven acts, in the manifest's order, with the vendor tool each commits through. */
+const ACTS: readonly ActCase[] = manifest.actions.map((action) => ({
+  id: action.id,
+  preview: action.preview,
+  commit: action.commit,
+  tool: String(EXPECTED[action.preview]?.tool ?? ""),
+}))
+
+/**
+ * A real `register`, a signed grant and `act()`, for all seven actions.
+ *
+ * `register` checks a commit's answer against the action's own output schema after the handler returns, so this is the
+ * one test that proves the `trust: "untrusted"` mark inside `output`. It also proves the whole grant path: a signed
+ * preview, a signed commit bound to the `planId`, a second commit refused as replayed, and a grant for another account
+ * refused as `ACCOUNT_MISMATCH`.
+ */
+test("every action previews and commits through the real register, a signed grant and act()", async () => {
+  const { act } = await import("@we-the-rebel-alliance/plugin-contract/act")
+  const { signGrant } = await import("@we-the-rebel-alliance/plugin-contract/grant")
+  const { generateKeyPairSync } = await import("node:crypto")
+  const { registered, grantStore } = await import("../support/register.ts")
+  const { packageName } = await import("../../src/manifest.ts")
+
+  const keys = generateKeyPairSync("ed25519")
+  const publicKey = keys.publicKey.export({ type: "spki", format: "pem" })
+  const now = 1_800_000_000
+  const store = grantStore()
+  const runtime = fresh()
+  const plugin = await registered(runtime, {
+    grant: { keys: { keys: { host_test: publicKey } }, audience: packageName, store: store.store, now: () => now },
+  })
+  const consumer = "consumer:fixture"
+  const host = {
+    async openSession() {
+      return { sessionID: "ses_act", close: async () => undefined }
+    },
+    async status() {
+      return { accounts: [{ alias: "work" }, { alias: "personal" }] }
+    },
+    async call(request: {
+      readonly method: string
+      readonly sessionID: string
+      readonly input: Readonly<Record<string, unknown>>
+      readonly grant?: string
+      readonly consumer?: string
+    }) {
+      return plugin.call(request.method, request.input, {
+        sessionID: request.sessionID,
+        ...(request.grant === undefined ? {} : { grant: request.grant }),
+        ...(request.consumer === undefined ? {} : { consumer: request.consumer }),
+      })
+    },
+  }
+  /** A signed grant for one act, its commit capability and its exact input. */
+  const signed = (entry: ActCase, input: unknown, overrides: Record<string, unknown> = {}) =>
+    signGrant({
+      key: keys.privateKey,
+      kid: "host_test",
+      audience: packageName,
+      consumer,
+      capability: `${manifest.plugin.name}.${entry.commit}`,
+      account: "work",
+      act: entry.id,
+      manifest: plugin.installed.hash,
+      cfm: true,
+      input,
+      iat: now - 5,
+      exp: now + 55,
+      jti: `jti_${entry.commit}_${store.used.size}`,
+      ...overrides,
+    } as Parameters<typeof signGrant>[0])
+
+  try {
+    for (const entry of ACTS) {
+      const grant = { consumer, action: entry.id, account: "work", manifestHash: plugin.installed.hash }
+      runtime.fake.answers.set(entry.tool, { output: VENDOR_ANSWERS[entry.tool] ?? {} })
+      const before = runtime.fake.calls.length
+
+      const previewed = await act(host, {
+        installed: plugin.installed,
+        action: entry.id,
+        grant,
+        consumer,
+        phase: "preview",
+        input: { ...sample(entry.preview) },
+      })
+      assert.equal(previewed.ok, true, `${entry.id} preview: ${JSON.stringify(previewed)}`)
+      if (!previewed.ok || previewed.phase !== "preview") return
+      assert.equal(previewed.preview.method, entry.commit, entry.id)
+      assert.equal(previewed.preview.trust, "untrusted", entry.id)
+      assert.deepEqual(previewed.preview.output, { account: "work", model: sample(entry.preview).model, trust: "untrusted" }, entry.id)
+      assert.equal(runtime.fake.calls.length, before, `${entry.id} preview must not call the vendor`)
+
+      const planId = previewed.preview.planId
+      const token = signed(entry, { planId })
+      const committed = await act(host, {
+        installed: plugin.installed,
+        action: entry.id,
+        grant,
+        consumer,
+        phase: "commit",
+        planId,
+        grantToken: token,
+      })
+      assert.equal(committed.ok, true, `${entry.id} commit: ${JSON.stringify(committed)}`)
+      if (!committed.ok || committed.phase !== "commit") return
+      assert.equal(committed.phase, "commit")
+      const output = committed.result.output as Record<string, unknown>
+      assert.equal(committed.result.trust, "untrusted", entry.id)
+      assert.equal(output.trust, "untrusted", `${entry.id}'s output carries its own untrusted mark`)
+      assert.equal(output.account, "work", entry.id)
+      assert.equal(output.model, sample(entry.preview).model, entry.id)
+      assert.equal(runtime.fake.calls.length, before + 1, `${entry.id} commit runs the vendor once`)
+      assert.equal(runtime.fake.calls.at(-1)?.tool, entry.tool, entry.id)
+
+      const replayed = await act(host, {
+        installed: plugin.installed,
+        action: entry.id,
+        grant,
+        consumer,
+        phase: "commit",
+        planId,
+        grantToken: token,
+      })
+      assert.equal(replayed.ok, false, `${entry.id} must refuse a replayed grant`)
+      if (replayed.ok) return
+      assert.equal(replayed.failure.code, "GRANT_INVALID", entry.id)
+      assert.match(replayed.failure.message, /already been used/, entry.id)
+      assert.equal(runtime.fake.calls.length, before + 1, `${entry.id} replay never reaches the vendor`)
+    }
+
+    // A grant for another account is refused as ACCOUNT_MISMATCH, because the plan names the account it was made for.
+    const entry = ACTS[0] as ActCase
+    assert.ok(entry !== undefined)
+    const previewed = await act(host, {
+      installed: plugin.installed,
+      action: entry.id,
+      grant: { consumer, action: entry.id, account: "work", manifestHash: plugin.installed.hash },
+      consumer,
+      phase: "preview",
+      input: { ...sample(entry.preview) },
+    })
+    assert.equal(previewed.ok, true)
+    if (!previewed.ok || previewed.phase !== "preview") return
+    const foreign = signed(entry, { planId: previewed.preview.planId }, { account: "personal" })
+    const mismatch = await act(host, {
+      installed: plugin.installed,
+      action: entry.id,
+      grant: { consumer, action: entry.id, account: "personal", manifestHash: plugin.installed.hash },
+      consumer,
+      phase: "commit",
+      planId: previewed.preview.planId,
+      grantToken: foreign,
+    })
+    assert.equal(mismatch.ok, false)
+    if (mismatch.ok) return
+    assert.equal(mismatch.failure.code, "ACCOUNT_MISMATCH")
+  } finally {
+    await plugin.dispose()
+  }
+})
+
+// ── Multi-line prose, and the control characters it still refuses ─────
+
+test("a multi-line prompt, message and system prompt pass, with CRLF normalised to LF", async () => {
+  const runtime = fresh()
+  const planned = await preview(runtime, "plan_image", {
+    model: "openai/gpt-5-mini",
+    prompt: "A lighthouse at dusk.\n\tWatercolour, wide.\r\nNo people.",
+  })
+  assert.equal(planned.request["prompt"], "A lighthouse at dusk.\n\tWatercolour, wide.\nNo people.")
+
+  const speech = await preview(runtime, "plan_speech", {
+    model: "mistralai/voxtral-mini-tts-2603",
+    input: "Line one.\nLine two.",
+    instructions: "Slow.\nQuiet.",
+  })
+  assert.equal(speech.request["input"], "Line one.\nLine two.")
+  assert.equal(speech.request["instructions"], "Slow.\nQuiet.")
+
+  const message = await preview(runtime, "plan_message", {
+    model: "openai/gpt-5-mini",
+    message: "Summarise this:\n1. one\n2. two",
+    system: "You are terse.\nAnswer in one line.",
+  })
+  assert.equal(message.request["message"], "Summarise this:\n1. one\n2. two")
+  assert.equal(message.request["system"], "You are terse.\nAnswer in one line.")
+
+  const decision = await preview(runtime, "plan_decision", {
+    model: "typesafe/jev-1.13",
+    state: "The build is green.\nThe tests pass.",
+    questions: { release: { type: "noul", instructions: "Ship today?\nAny doubt counts as no." } },
+  })
+  assert.equal(decision.request["state"], "The build is green.\nThe tests pass.")
+  assert.equal(runtime.fake.calls.length, 0)
+})
+
+test("a NUL or an escape in a prompt or a message is still refused, and a single-line field stays single-line", async () => {
+  const runtime = fresh()
+  const cases: readonly [string, Record<string, unknown>, RegExp][] = [
+    ["plan_image", { model: "openai/gpt-5-mini", prompt: "A scene.\u0000" }, /prompt holds a control character/],
+    ["plan_image", { model: "openai/gpt-5-mini", prompt: "A scene.\u001b[31m" }, /prompt holds a control character/],
+    ["plan_speech", { model: "mistralai/voxtral-mini-tts-2603", input: "Speak.\u0000" }, /input holds a control character/],
+    ["plan_message", { model: "openai/gpt-5-mini", message: "Hello\u001b" }, /message holds a control character/],
+    ["plan_message", { model: "openai/gpt-5-mini", message: "Hello", system: "Be terse.\u0007" }, /system holds a control character/],
+    ["plan_decision", { model: "typesafe/jev-1.13", state: "Green.\u0000", questions: { a: { type: "noul", instructions: "Yes?" } } }, /state holds a control character/],
+    ["plan_decision", { model: "typesafe/jev-1.13", state: "Green.", questions: { a: { type: "noul", instructions: "Yes?\nNo?\u001b" } } }, /instructions holds a control character/],
+    ["plan_image", { model: "openai/gpt-5-mini\nsecond", prompt: "A scene." }, /model holds a control character/],
+  ]
+  for (const [method, input, message] of cases) {
+    const refusal = await refusalOf(() => preview(runtime, method, input))
+    assert.equal(refusal.code, "INPUT_INVALID", `${method}: ${JSON.stringify(input).slice(0, 60)}`)
+    assert.match(refusal.message, message)
+  }
+  assert.equal(runtime.fake.calls.length, 0)
+})
+
+test("a noul question may omit its criteria, as the vendor's own schema says", async () => {
+  const runtime = fresh()
+  const planned = await preview(runtime, "plan_decision", {
+    model: "typesafe/jev-1.13",
+    state: "The build is green.",
+    questions: { release: { type: "noul", instructions: "Should this ship today?" } },
+  })
+  assert.deepEqual(planned.request["questions"], { release: { type: "noul", instructions: "Should this ship today?" } })
+
+  for (const kind of ["choice", "score"]) {
+    const refusal = await refusalOf(() =>
+      preview(runtime, "plan_decision", {
+        model: "typesafe/jev-1.13",
+        state: "The build is green.",
+        questions: { pick: { type: kind, instructions: "Which?" } },
+      }),
+    )
+    assert.equal(refusal.code, "INPUT_INVALID")
+    assert.match(refusal.message, new RegExp(`the ${kind} question pick carries no criteria`))
+  }
+})
+
+// ── A structured vendor answer ────────────────────────────────────────
+
+test("a structured answer is read by its own fields: text, transcript and a decision's answers", async () => {
+  const stt = fresh()
+  stt.fake.answers.set("transcribe-audio", { output: { text: "A short fixture transcript.", id: "gen-stt-structured" } })
+  const transcribed = (await commit(stt, "plan_transcription", "commit_transcription", sample("plan_transcription"))) as Record<string, unknown>
+  assert.equal((transcribed["output"] as Record<string, unknown>)["text"], "A short fixture transcript.")
+
+  const wrapped = fresh()
+  wrapped.fake.answers.set("transcribe-audio", { output: { id: "gen-stt-wrapped", data: { transcript: "A wrapped transcript." } } })
+  const nested = (await commit(wrapped, "plan_transcription", "commit_transcription", sample("plan_transcription"))) as Record<string, unknown>
+  assert.equal((nested["output"] as Record<string, unknown>)["text"], "A wrapped transcript.")
+
+  const decided = fresh()
+  decided.fake.answers.set("send-decision", { output: { id: "gen-decision-structured", answers: { ship: { answer: true } } } })
+  const decision = (await commit(decided, "plan_decision", "commit_decision", sample("plan_decision"))) as Record<string, unknown>
+  assert.equal(
+    (decision["output"] as Record<string, unknown>)["text"],
+    JSON.stringify({ ship: { answer: true } }),
+    "a decision's answers are serialised, never dropped",
+  )
+})
+
+test("the recorded fixture keeps a transcript on transcription and answers on decision", async () => {
+  const recorded = JSON.parse((await import("node:fs")).readFileSync(new URL("../../fixtures/conformance.json", import.meta.url), "utf8")) as {
+    readonly actions: readonly { readonly id: string; readonly commit: { readonly answer: { readonly output: Record<string, unknown> } } }[]
+  }
+  const transcription = recorded.actions.find((item) => item.id === "openrouter.transcription")
+  assert.equal(transcription?.commit.answer.output["text"], "A short fixture transcript.")
+  const decision = recorded.actions.find((item) => item.id === "openrouter.decision")
+  const answers = JSON.parse(String(decision?.commit.answer.output["text"])) as Record<string, unknown>
+  assert.deepEqual(answers, { release: { answer: true } }, "the decision answer keeps its answers")
+})
+
+// ── A vendor figure that is very large ───────────────────────────────
+
+test("a very large credit figure stays a finite metric, never Infinity or null", async () => {
+  const runtime = fresh()
+  runtime.fake.answers.set("get-credits", { output: { data: { total_credits: 1e300, total_usage: 1 } } })
+  const answer = (await run(runtime, "credits", { source: "credits" }, "work")) as {
+    data: { value: number; delta: { value: number } }
+  }
+  assert.equal(Number.isFinite(answer.data.value), true)
+  assert.equal(answer.data.value > 0, true)
+  assert.equal(Number.isFinite(answer.data.delta.value), true)
+})
+
+// ── The schema's own bound fits the plan's budget ─────────────────────
+
+test("the largest schema-valid audio_base64 fits inside the plan's request budget", async () => {
+  const runtime = fresh()
+  const planned = await preview(runtime, "plan_transcription", {
+    model: "openai/whisper-large-v3",
+    audio_base64: "A".repeat(44_000),
+    format: "wav",
+  })
+  const bytes = Buffer.byteLength(JSON.stringify(planned.request), "utf8")
+  assert.ok(bytes < 48_000, `the largest schema-valid request is ${bytes} bytes`)
+  const refusal = await refusalOf(() =>
+    preview(runtime, "plan_transcription", { model: "openai/whisper-large-v3", audio_base64: "A".repeat(44_001), format: "wav" }),
+  )
+  assert.equal(refusal.code, "INPUT_INVALID")
+  assert.match(refusal.message, /over 44000/)
 })

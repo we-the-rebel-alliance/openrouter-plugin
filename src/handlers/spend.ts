@@ -81,6 +81,24 @@ export function planAnswer(
   }
 }
 
+/**
+ * One commit's request, re-checked from the plan: the preview's own checks run again on the plan's values, and a value
+ * they now refuse is a `PLAN_INVALID` rather than an input error. The commit takes only `{ planId }`, so a refusal here
+ * is never the caller's input: the plan was edited after the preview, and the person confirmed a different call.
+ */
+export function rechecked(
+  check: (input: Readonly<Record<string, unknown>>) => Record<string, unknown>,
+  plan: PlanAnswer,
+  method: string,
+): Record<string, unknown> {
+  try {
+    return check(plan.request)
+  } catch (error) {
+    if (error instanceof RegisterError && error.refusal.code === "INPUT_INVALID") throw planRefusal(method)
+    throw error
+  }
+}
+
 /** The plan answer's schema: the commit that runs it, the output a person sees, and the confirm fields §8 names. */
 export function planSchema(output: JsonSchema): JsonSchema {
   return {

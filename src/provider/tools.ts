@@ -78,6 +78,33 @@ async function unreachable(tool: string, server: string, state: ServerState | un
   return new ToolError("UNAVAILABLE", `OpenCode lists no OpenRouter tool ${server}_${tool}`, `Wait for ${server} to finish connecting, then try again.`)
 }
 
+/** One error's tag, from OpenCode's `Tool.Error` shape or an Effect `_tag`, so a permission refusal is not lost. */
+function tagOf(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined
+  const record = error as { readonly _tag?: unknown; readonly tag?: unknown; readonly name?: unknown; readonly code?: unknown }
+  for (const field of [record._tag, record.tag, record.code, record.name]) if (typeof field === "string") return field
+  return undefined
+}
+
+/** One error's message, unwrapped from an OpenCode `Tool.Error` that carries the real failure in its `error` field. */
+function messageOf(error: unknown): string {
+  const inner = typeof error === "object" && error !== null ? (error as { readonly error?: unknown }).error : undefined
+  const source = inner instanceof Error ? inner : error
+  return source instanceof Error ? source.message : String(source)
+}
+
+/**
+ * The refusal an executor's own error becomes. A permission refusal the host already made keeps `PERMISSION_DENIED`:
+ * the person declined, or the host blocked the call, and that is not a provider outage.
+ */
+function failureOf(tool: string, account: string, server: string, error: unknown): ToolError {
+  const tag = tagOf(error)
+  if (tag === "Permission.BlockedError" || tag === "Permission.DeclinedError" || tag === "Permission.CorrectedError") {
+    return new ToolError("PERMISSION_DENIED", `${server} refused ${tool} for ${account}: the person declined it or the host blocked it`, "Ask the person to allow this call; the plugin does not retry a refused one.")
+  }
+  return new ToolError("UNAVAILABLE", `OpenRouter's ${tool} failed for ${account}: ${messageOf(error)}`, "Read the account's status, then try again; a paid call may have completed.")
+}
+
 /** The provider over OpenCode's own tool executors and server list. */
 export function createProvider(tools: ToolList, servers: ServerList): Provider {
   async function stateOf(account: string): Promise<ServerState | undefined> {
@@ -100,7 +127,7 @@ export function createProvider(tools: ToolList, servers: ServerList): Provider {
         if (call.signal.aborted) throw error
         const state = await stateOf(call.account)
         if (state?.status.status === "needs_auth") throw new ToolError("NEEDS_SIGN_IN", `${server} refused the call and needs a sign-in`, signInNext(server))
-        throw new ToolError("UNAVAILABLE", `OpenRouter's ${tool} failed for ${call.account}: ${error instanceof Error ? error.message : String(error)}`, "Read the account's status, then try again; a paid call may have completed.")
+        throw failureOf(tool, call.account, server, error)
       }
     },
 

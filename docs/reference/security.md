@@ -32,6 +32,20 @@ content at all.
 values, bearer credentials, JWTs and token-shaped words are replaced, and the line is cut to 160 characters. A reason
 OpenCode does not give is never invented.
 
+## The spend actions
+
+Seven actions pair a free preview with one paid commit: `openrouter.image`, `openrouter.speech`, `openrouter.video`,
+`openrouter.transcription`, `openrouter.message`, `openrouter.batch` and `openrouter.decision`. A `plan_<kind>` preview
+calls neither OpenRouter nor its MCP server, writes nothing, and answers the model and every input it would send, the
+changes, the cost and a `planId`. A `commit_<kind>` takes only `{ planId }`, resolves its account from the plan the
+register kept, re-checks the plan's own values with the same checks the preview ran, runs the vendor's one tool once,
+and answers what it reports. A plan another action answered, a plan made for another alias, or a plan whose values no
+longer pass the vendor's schema is `PLAN_INVALID` rather than a call nobody confirmed.
+
+Every commit answer carries `trust: "untrusted"` twice: once as the envelope's own mark, and once inside `output` beside
+the account and model, so the contract's answer check and an app that reads only `output` both see it. A commit is the
+one door that reaches the vendor, and it reaches it for the account the plan named, with the exact input the person saw.
+
 ## No tool-executor wrapper
 
 The plugin installs no hook around a tool call. OpenCode's permission rules, generated from the manifest's classes by the
@@ -53,6 +67,11 @@ Seven tools bill the account: `send-message`, `send-batch`, `send-decision`, `tr
 `generate-speech` and `generate-video`. `send-feedback` does not bill. The plugin sets no spending cap of its own and
 never represents a local estimate as a hard limit; the OpenRouter key's own cap is the provider-side control. Even under
 the default `access: "all"`, a spending or sending call asks before it runs; `read-only` turns it off.
+
+Each billed tool also has a typed action. The `openrouter.credits` source is a free `metric` snapshot of the credit
+remaining, so a dashboard reads the balance before and after a spend. A commit emits `changed` for that source once the
+vendor has answered, and the nudge carries no content: a refused nudge is not a failed spend, because the call already
+happened and the next read is the truth.
 
 ## Reporting
 

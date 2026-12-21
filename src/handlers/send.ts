@@ -15,7 +15,7 @@ import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest
 import { COMMIT_INPUT, type MethodCall, type MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { answerText, stringAt } from "../provider/answer.ts"
 import type { ToolResult } from "../provider/tools.ts"
-import { commitSchema, nudge, plannedPlan, planAnswer, planSchema, TRUST, type PlanAnswer } from "./spend.ts"
+import { commitSchema, nudge, plannedPlan, planAnswer, planSchema, rechecked, TRUST, type PlanAnswer } from "./spend.ts"
 import {
   bytesOf,
   checkBudget,
@@ -27,16 +27,18 @@ import {
   optionalBool,
   optionalEnum,
   optionalInteger,
-  optionalText,
+  optionalProse,
   optionalTextList,
   plain,
-  requiredText,
+  requiredProse,
 } from "./validate.ts"
 import type { HandlerRuntime } from "./index.ts"
 
 /** The most characters a message, a system prompt or a decision state may take. */
 const MESSAGE_MAX = 32_000
 const SYSTEM_MAX = 16_000
+/** The most characters one decision state string may take, and one criterion. */
+const STATE_MAX = 32_000
 
 /** A spend cost line for inference, naming what the account's own key reports. */
 const costOf = (what: string) =>
@@ -66,6 +68,7 @@ function reported(model: string, account: string, answer: ToolResult): Record<st
   return {
     account,
     model,
+    trust: TRUST,
     ...(id === undefined ? {} : { id }),
     ...(generationID === undefined ? {} : { generation_id: generationID }),
     ...(status === undefined ? {} : { status }),
@@ -128,8 +131,8 @@ function providerOf(value: unknown): Record<string, unknown> {
 function messageRequest(input: Readonly<Record<string, unknown>>): Record<string, unknown> {
   onlyKeys(input, MESSAGE_KEYS)
   const model = modelOf(input.model)
-  const message = requiredText(input.message, "message", MESSAGE_MAX)
-  const system = optionalText(input, "system", SYSTEM_MAX)
+  const message = requiredProse(input.message, "message", MESSAGE_MAX)
+  const system = optionalProse(input, "system", SYSTEM_MAX)
   const provider = Object.hasOwn(input, "provider") ? providerOf(input.provider) : undefined
   const effort = optionalEnum(input, "reasoning_effort", REASONING_EFFORTS)
   const maxTokens = optionalInteger(input, "max_tokens", 1, Number.MAX_SAFE_INTEGER)
@@ -291,7 +294,7 @@ const DECISION_INPUT: JsonSchema = {
 function stateOf(value: unknown): string | Record<string, unknown> | readonly unknown[] {
   if (typeof value === "string") {
     if (value.trim() === "") throw invalid("the state is empty", "Pass state as a non-empty string, or a JSON object or array.")
-    return value
+    return requiredProse(value, "state", STATE_MAX)
   }
   if (Array.isArray(value)) {
     if (value.length === 0) throw invalid("the state is an empty list", "Pass state with at least one entry.")
@@ -301,25 +304,28 @@ function stateOf(value: unknown): string | Record<string, unknown> | readonly un
   throw invalid("the state is not a string, an object or an array", "Pass state as a string, or a JSON object or array.")
 }
 
-/** One question's criteria, checked against its kind. */
+/** One question's criteria, checked against its kind. A noul question may omit them, as the vendor's own schema says. */
 function criteriaOf(kind: string, value: unknown, id: string): unknown {
   if (kind === "box") {
     if (value !== undefined) throw invalid(`the box question ${id} carries criteria`, "A box question takes instructions only: the image is the state.")
     return undefined
   }
-  if (value === undefined) throw invalid(`the ${kind} question ${id} carries no criteria`, `Pass criteria for the ${kind} question ${id}.`)
+  if (value === undefined) {
+    if (kind === "noul") return undefined
+    throw invalid(`the ${kind} question ${id} carries no criteria`, `Pass criteria for the ${kind} question ${id}.`)
+  }
   if (kind === "noul") {
     if (!plain(value)) throw invalid(`the noul question ${id} has criteria that are not an object`, "Pass criteria as true and false strings.")
     onlyKeys(value, ["true", "false"])
     return {
-      true: requiredText(value.true, `questions.${id}.criteria.true`, CRITERION_MAX),
-      false: requiredText(value.false, `questions.${id}.criteria.false`, CRITERION_MAX),
+      true: requiredProse(value.true, `questions.${id}.criteria.true`, CRITERION_MAX),
+      false: requiredProse(value.false, `questions.${id}.criteria.false`, CRITERION_MAX),
     }
   }
   if (kind === "score") {
     if (!Array.isArray(value) || value.length === 0) throw invalid(`the score question ${id} has no rubric`, "Pass criteria as an ordered list of levels, lowest first.")
     if (value.length > 20) throw invalid(`the score question ${id} has ${value.length} levels, over 20`, "Keep a rubric to 20 levels or fewer.")
-    return value.map((entry, at) => requiredText(entry, `questions.${id}.criteria[${at}]`, CRITERION_MAX))
+    return value.map((entry, at) => requiredProse(entry, `questions.${id}.criteria[${at}]`, CRITERION_MAX))
   }
   if (!plain(value)) throw invalid(`the choice question ${id} has criteria that are not an object`, "Pass criteria as an option key to description map.")
   const options: Record<string, string | null> = {}
@@ -331,7 +337,7 @@ function criteriaOf(kind: string, value: unknown, id: string): unknown {
     if (typeof description === "string" && description.length > CRITERION_MAX) {
       throw invalid(`the choice question ${id} option ${key} is ${description.length} characters, over ${CRITERION_MAX}`, `Keep each option to ${CRITERION_MAX} characters or fewer.`)
     }
-    options[key] = description
+    options[key] = description === null ? null : requiredProse(description, `questions.${id}.criteria.${key}`, CRITERION_MAX)
   }
   return options
 }
@@ -349,7 +355,7 @@ function questionsOf(value: unknown): Record<string, Record<string, unknown>> {
     if (!plain(question)) throw invalid(`the question ${id} is not an object`, "Pass each question as type, instructions and, where it needs one, criteria.")
     onlyKeys(question, ["type", "instructions", "criteria"])
     const kind = enumOf(question.type, `questions.${id}.type`, QUESTION_KINDS)
-    const instructions = requiredText(question.instructions, `questions.${id}.instructions`, CRITERION_MAX)
+    const instructions = requiredProse(question.instructions, `questions.${id}.instructions`, CRITERION_MAX)
     const criteria = criteriaOf(kind, question.criteria, id)
     questions[id] = { type: kind, instructions, ...(criteria === undefined ? {} : { criteria }) }
   }
@@ -402,7 +408,7 @@ const PAIRS: Readonly<Record<string, SendPair>> = {
 /** The output one commit answers: the vendor's own reported fields, and the answer's text where it has one. */
 async function commitSend(runtime: HandlerRuntime, call: MethodCall, pair: SendPair, plan: PlanAnswer): Promise<Record<string, unknown>> {
   // The commit re-runs the preview's own checks on the plan's values, so a plan edited after the preview is refused.
-  const request = pair.check(plan.request)
+  const request = rechecked(pair.check, plan, plan.method)
   const answer = await runtime.tools.run(call, pair.tool, request)
   const found = reported(String(request.model), call.account, answer)
   const text = answerText(answer)

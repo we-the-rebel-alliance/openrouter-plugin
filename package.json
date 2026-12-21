@@ -521,6 +521,9 @@
       {
         "id": "openrouter.credits",
         "kind": "snapshot",
+        "signals": [
+          "bus"
+        ],
         "output": "metric",
         "method": "credits",
         "input": {
@@ -1014,7 +1017,7 @@
             "audio_base64": {
               "type": "string",
               "title": "Audio bytes",
-              "maxLength": 60000,
+              "maxLength": 44000,
               "description": "Base64 audio for small clips only; it requires format."
             },
             "format": {
@@ -1489,7 +1492,7 @@
                     "description": "What to answer about the state."
                   },
                   "criteria": {
-                    "description": "The kind's own criteria: a true and false pair, an option map, an ordered rubric, or nothing for a box."
+                    "description": "The kind's own criteria: a true and false pair, an option map, an ordered rubric, or nothing for a box or a noul."
                   }
                 },
                 "required": [

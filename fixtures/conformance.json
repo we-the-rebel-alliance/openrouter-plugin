@@ -37,7 +37,7 @@
               "direction": "down"
             }
           },
-          "asOf": "2026-12-21T15:22:41.350Z",
+          "asOf": "2026-12-21T16:36:30.870Z",
           "trust": "untrusted"
         }
       },
@@ -112,6 +112,7 @@
           "output": {
             "account": "work",
             "model": "openai/gpt-5-mini",
+            "trust": "untrusted",
             "id": "gen-img-fixture-1",
             "generation_id": "gen-img-fixture-1"
           },
@@ -142,6 +143,7 @@
           "output": {
             "account": "work",
             "model": "mistralai/voxtral-mini-tts-2603",
+            "trust": "untrusted",
             "id": "gen-audio-fixture-1",
             "generation_id": "gen-audio-fixture-1"
           },
@@ -172,6 +174,7 @@
           "output": {
             "account": "work",
             "model": "google/veo-3",
+            "trust": "untrusted",
             "id": "gen-vid-fixture-1",
             "generation_id": "gen-vid-fixture-1",
             "job_id": "gen-vid-fixture-1",
@@ -204,7 +207,9 @@
           "output": {
             "account": "work",
             "model": "openai/whisper-large-v3",
-            "id": "gen-stt-fixture-1"
+            "trust": "untrusted",
+            "id": "gen-stt-fixture-1",
+            "text": "A short fixture transcript."
           },
           "trust": "untrusted"
         }
@@ -233,6 +238,7 @@
           "output": {
             "account": "work",
             "model": "openai/gpt-5-mini",
+            "trust": "untrusted",
             "id": "gen-chat-fixture-1",
             "generation_id": "gen-chat-fixture-1"
           },
@@ -263,6 +269,7 @@
           "output": {
             "account": "work",
             "model": "openai/gpt-5-mini",
+            "trust": "untrusted",
             "id": "batch_fixture_1",
             "status": "validating"
           },
@@ -293,8 +300,10 @@
           "output": {
             "account": "work",
             "model": "typesafe/jev-1.13",
+            "trust": "untrusted",
             "id": "gen-decision-fixture-1",
-            "generation_id": "gen-decision-fixture-1"
+            "generation_id": "gen-decision-fixture-1",
+            "text": "{\"release\":{\"answer\":true}}"
           },
           "trust": "untrusted"
         }
@@ -302,11 +311,11 @@
     }
   ],
   "grants": {
-    "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAIEay6eDZjAoJ/HieOF/iEM3VDfFD+ax0l7r01gfJdKw=\n-----END PUBLIC KEY-----\n",
+    "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEANZtMnZscl5ucYZzgVrFzxVAPW6V6OpmOPGprjEa10iU=\n-----END PUBLIC KEY-----\n",
     "cases": [
       {
         "name": "valid",
-        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL29wZW5yb3V0ZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImNvbW1pdF9pbWFnZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJvcGVucm91dGVyLmltYWdlIiwiZGlnZXN0Ijoic2hhMjU2OjBhNjQxNjUzZWQ5NzAxZjQ5NGE5MGViNTM3N2Q2MDkwNDNjMDFmYTEwNjI0MzE2ZTc1N2RmMjM3YTUxOWExZjMiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5OTk1LCJleHAiOjE4MDAwMDAwNTUsImp0aSI6Im9wZW5yb3V0ZXJfaW1hZ2VfdmFsaWRfMSIsImNmbSI6dHJ1ZX0.Hz3wOo7Xw-xLmtmqZSxWlSscvwbnzE4OVyDHuAdJSyl-NAQVvlWbgRAZ7bae5WqPLHF6-TvyyleQKTr2oV-eAw",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL29wZW5yb3V0ZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6Im9wZW5yb3V0ZXIuY29tbWl0X2ltYWdlIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6Im9wZW5yb3V0ZXIuaW1hZ2UiLCJkaWdlc3QiOiJzaGEyNTY6MGE2NDE2NTNlZDk3MDFmNDk0YTkwZWI1Mzc3ZDYwOTA0M2MwMWZhMTA2MjQzMTZlNzU3ZGYyMzdhNTE5YTFmMyIsIm1hbmlmZXN0Ijoic2hhMjU2OmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJpYXQiOjE3OTk5OTk5OTUsImV4cCI6MTgwMDAwMDA1NSwianRpIjoib3BlbnJvdXRlcl9pbWFnZV92YWxpZF8xIiwiY2ZtIjp0cnVlfQ.0mWRvk0tyHXJLs6pKqSm19iaN9lYu-o6XSY-rI639jrWp7P9ZS4h1z5URp7hNN6mMokeSFTqLojJZoSWAjvEDA",
         "input": {
           "model": "openai/gpt-5-mini",
           "prompt": "A lighthouse at dusk."
@@ -318,7 +327,7 @@
           },
           "audience": "@we-the-rebel-alliance/openrouter-plugin",
           "consumer": "consumer:fixture",
-          "capability": "commit_image",
+          "capability": "openrouter.commit_image",
           "account": "work",
           "scope": {},
           "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -333,7 +342,7 @@
       },
       {
         "name": "wrong audience",
-        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL290aGVyLXBsdWdpbiIsImNvbnN1bWVyIjoiY29uc3VtZXI6Zml4dHVyZSIsImNhcGFiaWxpdHkiOiJjb21taXRfaW1hZ2UiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0Ijoib3BlbnJvdXRlci5pbWFnZSIsImRpZ2VzdCI6InNoYTI1NjowYTY0MTY1M2VkOTcwMWY0OTRhOTBlYjUzNzdkNjA5MDQzYzAxZmExMDYyNDMxNmU3NTdkZjIzN2E1MTlhMWYzIiwibWFuaWZlc3QiOiJzaGEyNTY6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiJvcGVucm91dGVyX2ltYWdlX3dyb25nX2F1ZF8xIiwiY2ZtIjp0cnVlfQ.l_BEgTBam1l3hJJwCbUiYD3Fsq0QtgBHlAGo4cHoUsGRZk6sIHU4WwikRs8Tjl_S13o0VRi8smB34SfQEIZmAg",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL290aGVyLXBsdWdpbiIsImNvbnN1bWVyIjoiY29uc3VtZXI6Zml4dHVyZSIsImNhcGFiaWxpdHkiOiJvcGVucm91dGVyLmNvbW1pdF9pbWFnZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJvcGVucm91dGVyLmltYWdlIiwiZGlnZXN0Ijoic2hhMjU2OjBhNjQxNjUzZWQ5NzAxZjQ5NGE5MGViNTM3N2Q2MDkwNDNjMDFmYTEwNjI0MzE2ZTc1N2RmMjM3YTUxOWExZjMiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5OTk1LCJleHAiOjE4MDAwMDAwNTUsImp0aSI6Im9wZW5yb3V0ZXJfaW1hZ2Vfd3JvbmdfYXVkXzEiLCJjZm0iOnRydWV9.BF7B-F_-uNQgc0P6jmYSxzm3AhV5qIjSJwPfPle6w6832FRo9ChAOK2w76Y91rhg7uLkywTUl2kkWNshEx6xBg",
         "input": {
           "model": "openai/gpt-5-mini",
           "prompt": "A lighthouse at dusk."
@@ -345,7 +354,7 @@
           },
           "audience": "@we-the-rebel-alliance/openrouter-plugin",
           "consumer": "consumer:fixture",
-          "capability": "commit_image",
+          "capability": "openrouter.commit_image",
           "account": "work",
           "scope": {},
           "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -361,7 +370,7 @@
       },
       {
         "name": "replayed",
-        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL29wZW5yb3V0ZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImNvbW1pdF9pbWFnZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJvcGVucm91dGVyLmltYWdlIiwiZGlnZXN0Ijoic2hhMjU2OjBhNjQxNjUzZWQ5NzAxZjQ5NGE5MGViNTM3N2Q2MDkwNDNjMDFmYTEwNjI0MzE2ZTc1N2RmMjM3YTUxOWExZjMiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5OTk1LCJleHAiOjE4MDAwMDAwNTUsImp0aSI6Im9wZW5yb3V0ZXJfaW1hZ2VfdmFsaWRfMSIsImNmbSI6dHJ1ZX0.Hz3wOo7Xw-xLmtmqZSxWlSscvwbnzE4OVyDHuAdJSyl-NAQVvlWbgRAZ7bae5WqPLHF6-TvyyleQKTr2oV-eAw",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL29wZW5yb3V0ZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6Im9wZW5yb3V0ZXIuY29tbWl0X2ltYWdlIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6Im9wZW5yb3V0ZXIuaW1hZ2UiLCJkaWdlc3QiOiJzaGEyNTY6MGE2NDE2NTNlZDk3MDFmNDk0YTkwZWI1Mzc3ZDYwOTA0M2MwMWZhMTA2MjQzMTZlNzU3ZGYyMzdhNTE5YTFmMyIsIm1hbmlmZXN0Ijoic2hhMjU2OmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJpYXQiOjE3OTk5OTk5OTUsImV4cCI6MTgwMDAwMDA1NSwianRpIjoib3BlbnJvdXRlcl9pbWFnZV92YWxpZF8xIiwiY2ZtIjp0cnVlfQ.0mWRvk0tyHXJLs6pKqSm19iaN9lYu-o6XSY-rI639jrWp7P9ZS4h1z5URp7hNN6mMokeSFTqLojJZoSWAjvEDA",
         "input": {
           "model": "openai/gpt-5-mini",
           "prompt": "A lighthouse at dusk."
@@ -373,7 +382,7 @@
           },
           "audience": "@we-the-rebel-alliance/openrouter-plugin",
           "consumer": "consumer:fixture",
-          "capability": "commit_image",
+          "capability": "openrouter.commit_image",
           "account": "work",
           "scope": {},
           "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -391,7 +400,7 @@
       },
       {
         "name": "expired",
-        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL29wZW5yb3V0ZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImNvbW1pdF9pbWFnZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJvcGVucm91dGVyLmltYWdlIiwiZGlnZXN0Ijoic2hhMjU2OjBhNjQxNjUzZWQ5NzAxZjQ5NGE5MGViNTM3N2Q2MDkwNDNjMDFmYTEwNjI0MzE2ZTc1N2RmMjM3YTUxOWExZjMiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5ODgwLCJleHAiOjE3OTk5OTk5NDAsImp0aSI6Im9wZW5yb3V0ZXJfaW1hZ2VfZXhwaXJlZF8xIiwiY2ZtIjp0cnVlfQ.LhE-Hq6bZ2ETVdERKjdv2YEESMzGvY8J1ESWXcqknDM85JBMFPYbfFADemTEKLzFZWjF9RueKAZq9yR34eFpBA",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL29wZW5yb3V0ZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6Im9wZW5yb3V0ZXIuY29tbWl0X2ltYWdlIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6Im9wZW5yb3V0ZXIuaW1hZ2UiLCJkaWdlc3QiOiJzaGEyNTY6MGE2NDE2NTNlZDk3MDFmNDk0YTkwZWI1Mzc3ZDYwOTA0M2MwMWZhMTA2MjQzMTZlNzU3ZGYyMzdhNTE5YTFmMyIsIm1hbmlmZXN0Ijoic2hhMjU2OmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJpYXQiOjE3OTk5OTk4ODAsImV4cCI6MTc5OTk5OTk0MCwianRpIjoib3BlbnJvdXRlcl9pbWFnZV9leHBpcmVkXzEiLCJjZm0iOnRydWV9.RkAiLw9zG0XaVC_yzMxcGVFEDtG8qoIMe6g78NI_vjJ5GmT3Z-T7DMZzVrX4uUuejylsvyq8lSNh13_P4nl1AQ",
         "input": {
           "model": "openai/gpt-5-mini",
           "prompt": "A lighthouse at dusk."
@@ -403,7 +412,7 @@
           },
           "audience": "@we-the-rebel-alliance/openrouter-plugin",
           "consumer": "consumer:fixture",
-          "capability": "commit_image",
+          "capability": "openrouter.commit_image",
           "account": "work",
           "scope": {},
           "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -419,7 +428,7 @@
       },
       {
         "name": "digest mismatch",
-        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL29wZW5yb3V0ZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImNvbW1pdF9pbWFnZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJvcGVucm91dGVyLmltYWdlIiwiZGlnZXN0Ijoic2hhMjU2OmVlMGVhOTUzYmVmMmMwODZmZjUyYjc2Y2E1MGQ0MDU5NmIyNGUxYTY3M2EyYTJkM2JmNjlmMGJkZGZhZGYzNWUiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5OTk1LCJleHAiOjE4MDAwMDAwNTUsImp0aSI6Im9wZW5yb3V0ZXJfaW1hZ2VfZGlnZXN0XzEiLCJjZm0iOnRydWV9.YbfIBrHTbV_duJKVqiFj44W95Xx0a5sYjDR75iWER-0QgzdLqhBIrsm34wbnSklCQDYQMm23y1RYzj5579fpDg",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF8yMDI2XzEyIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL29wZW5yb3V0ZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6Im9wZW5yb3V0ZXIuY29tbWl0X2ltYWdlIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6Im9wZW5yb3V0ZXIuaW1hZ2UiLCJkaWdlc3QiOiJzaGEyNTY6ZWUwZWE5NTNiZWYyYzA4NmZmNTJiNzZjYTUwZDQwNTk2YjI0ZTFhNjczYTJhMmQzYmY2OWYwYmRkZmFkZjM1ZSIsIm1hbmlmZXN0Ijoic2hhMjU2OmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJpYXQiOjE3OTk5OTk5OTUsImV4cCI6MTgwMDAwMDA1NSwianRpIjoib3BlbnJvdXRlcl9pbWFnZV9kaWdlc3RfMSIsImNmbSI6dHJ1ZX0.6HsaegOdFMTJ1nx2QC8b2Eq_cK8eMrgXmu8G7T5AJmk7STp04gwKWGlHSa6hLv2t0BYLsd1JgTg9VJMvCeHhDw",
         "input": {
           "model": "openai/gpt-5-mini",
           "prompt": "A lighthouse at dusk."
@@ -431,7 +440,7 @@
           },
           "audience": "@we-the-rebel-alliance/openrouter-plugin",
           "consumer": "consumer:fixture",
-          "capability": "commit_image",
+          "capability": "openrouter.commit_image",
           "account": "work",
           "scope": {},
           "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

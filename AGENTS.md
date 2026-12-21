@@ -41,7 +41,7 @@ The tests use Node 24's own test runner, and `npm run check` bundles first becau
 ```
 src/index.ts              Plugin.define({ id, setup }), assertHost, the account wiring and one register call
 src/accounts.ts           the mcp mechanism: one OpenRouter server per alias
-src/handlers/             one file per method the plugin owns: status and probe
+src/handlers/             one file per method the plugin owns: accounts, credits, media, send, spend, validate, status, probe
 src/provider/mcp.ts       the endpoint, the per-alias server config and the live ctx.mcp.list() mapping
 src/manifest.ts           reads package.json capabilities and checks it with the contract
 src/skills.ts             parses SKILL.md front matter as YAML; setup registers them with registerSkills

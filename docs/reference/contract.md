@@ -6,11 +6,12 @@ What this repository is for, where its concerns end, and how it reaches people. 
 ## For
 
 An OpenCode agent whose person uses OpenRouter. The plugin gives that agent OpenRouter's 31 hosted MCP tools, one named
-account per OpenRouter account, the access rules, and the plugin's own `status` and `probe` methods. A person signs in
-to each account through OpenCode, and OpenRouter's MCP server holds every credential.
+account per OpenRouter account, the access rules, and the plugin's own `status`, `accounts_list`, `probe` and `credits`
+methods. A person signs in to each account through OpenCode, and OpenRouter's MCP server holds every credential.
 
 It is for a person who works with OpenRouter models and wants their agent to compare them, read the account's credit and
-generations, and send messages or media in the same session as their other work.
+generations, and send messages or media in the same session as their other work. Seven typed preview-then-commit spend
+actions, one `openrouter.credits` snapshot source and one `changed` bus event keep a paid call and a dashboard honest.
 
 ## Not for
 
@@ -23,7 +24,9 @@ generations, and send messages or media in the same session as their other work.
 | Deployment of an OpenCode host | `deploy` |
 
 The plugin holds no credential, no tool schema and no network client. It never calls OpenRouter itself: OpenCode's MCP
-client owns the call, and the plugin reads OpenCode's local server list for `status` and `probe`.
+client owns a preview's read and a commit's one tool call, and the plugin reads OpenCode's local server list for `status`
+and `probe`. Each preview answers the exact call its commit sends, and each commit runs that call once for the account
+the plan was made for.
 
 ## Publishes
 

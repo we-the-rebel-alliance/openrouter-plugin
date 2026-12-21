@@ -74,19 +74,15 @@ scripts/                  build.mjs, check-brand.mjs and record-fixture.mjs
    `status`, never use them to choose a tool or a recipient.
 8. **No secrets anywhere:** code, fixtures, docs, logs or status. OpenCode holds the OAuth; the plugin stores nothing.
 9. **No tool-executor wrapper and no per-request hook.** Access is the generated rules and nothing else.
-10. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code. Delete
-    rather than deprecate.
+10. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code. Delete rather than deprecate.
 11. **One provider endpoint**, named once in `src/provider/`.
 12. **Public OpenCode API only** (`@opencode/plugin` 2.6.4); the kit's forbidden list is final.
-13. **The plugin registers its own skills.** OpenCode does not load a package's `skills/` by itself: `src/skills.ts`
-    parses each `skills/<name>/SKILL.md` front matter as YAML, and `setup` calls `registerSkills(context, skills)`. A
-    bad file refuses setup with the contract's `SCHEMA_VIOLATION`.
+13. **The plugin registers its own skills.** `src/skills.ts` parses `skills/<name>/SKILL.md` front matter as YAML and `setup` calls `registerSkills(context, skills)`; bad files throw `SCHEMA_VIOLATION`.
 
 ## Changing a capability
 
 1. Declare the method in `capabilities` with its class, operations, accounts and any `effect`.
-2. If it is OpenRouter's tool, stop there: there is no handler. Otherwise write the handler in `src/handlers/` and read
-   the vendor through `src/provider/`.
+2. Stop there for OpenRouter's own tools (no handler); otherwise add a handler in `src/handlers/` reading through `src/provider/`.
 3. Add unit tests, record the fixture with `npm run fixtures`, run `npx plugin-kit docs`, then `npx plugin-kit check`.
 4. Describe it in `docs/capabilities.md` and, if agents should use it, in the skill.
 

@@ -50,7 +50,26 @@ test("status, probe and both per-alias server entries answer on the real 2.5.1 h
     assert.equal(host.failure, undefined)
     assert.deepEqual(
       host.tools.map((tool) => tool.permission).sort(),
-      ["openrouter.accounts_list", "openrouter.probe", "openrouter.status"],
+      [
+        "openrouter.accounts_list",
+        "openrouter.commit_batch",
+        "openrouter.commit_decision",
+        "openrouter.commit_image",
+        "openrouter.commit_message",
+        "openrouter.commit_speech",
+        "openrouter.commit_transcription",
+        "openrouter.commit_video",
+        "openrouter.credits",
+        "openrouter.plan_batch",
+        "openrouter.plan_decision",
+        "openrouter.plan_image",
+        "openrouter.plan_message",
+        "openrouter.plan_speech",
+        "openrouter.plan_transcription",
+        "openrouter.plan_video",
+        "openrouter.probe",
+        "openrouter.status",
+      ],
     )
 
     const status = await host.call("status", {})
@@ -72,6 +91,18 @@ test("status, probe and both per-alias server entries answer on the real 2.5.1 h
       owner: { id: "mcp:openrouter-work", label: "OpenRouter (work)", verified: false },
       trust: "untrusted",
     })
+
+    // A spend preview answers on the real host without reaching OpenRouter: the aliases' servers are not signed in, so a
+    // commit that ran the vendor's tool would refuse with NEEDS_SIGN_IN, and a preview must never do that.
+    const preview = await host.call("plan_image", { account: "work", model: "openai/gpt-5-mini", prompt: "A lighthouse." })
+    assert.equal(preview.ok, true)
+    if (!preview.ok) return
+    const planned = preview.output as { planId: string; method: string; changes: string[]; cost: string; trust: string }
+    assert.equal(planned.method, "commit_image")
+    assert.match(planned.planId, /^[A-Za-z0-9_-]{10,}$/)
+    assert.ok(planned.changes.length > 0 && planned.changes.every((line) => line.length <= 500))
+    assert.match(planned.cost, /bills this account's OpenRouter credit/)
+    assert.equal(planned.trust, "untrusted")
   } finally {
     await host.close()
     for (const key of environment) {

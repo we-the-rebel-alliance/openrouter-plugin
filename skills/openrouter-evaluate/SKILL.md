@@ -25,8 +25,10 @@ even under `access: "all"`; spend only on the user's explicit request, and the h
 
 ## Run and assess
 
-1. Call `send-message` per candidate, or `send-decision` for a typed decision test the user asked for. Keep generation
-   settings comparable where the schema supports them and record any difference.
+1. Prefer the typed pair: call `tools.openrouter.plan_message` per candidate, or `plan_decision` for a typed decision
+   test the user asked for, show each preview's model, inputs and cost, then commit its planId with `commit_message` or
+   `commit_decision`. The raw `send-message` and `send-decision` tools work too; a preview is where the person sees the
+   exact call first. Keep generation settings comparable where the schema supports them and record any difference.
 2. Run serially. Stop on cancellation, a denied permission, an exhausted budget or a sign-in failure. Never retry a
    spending call automatically after a timeout or an unclear answer: it may have completed and been billed.
 3. Keep the generation ids. Use `get-generation` to read the actual cost and serving provider when an id is available;

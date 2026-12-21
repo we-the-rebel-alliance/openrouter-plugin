@@ -410,11 +410,1224 @@
         "class": "write",
         "accounts": "optional",
         "effect": "ask"
+      },
+      "plan_image": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_image": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_image",
+        "operations": [
+          "generate-image"
+        ],
+        "effect": "ask"
+      },
+      "plan_speech": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_speech": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_speech",
+        "operations": [
+          "generate-speech"
+        ],
+        "effect": "ask"
+      },
+      "plan_video": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_video": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_video",
+        "operations": [
+          "generate-video"
+        ],
+        "effect": "ask"
+      },
+      "plan_transcription": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_transcription": {
+        "class": "write",
+        "accounts": "none",
+        "commits": "plan_transcription",
+        "operations": [
+          "transcribe-audio"
+        ],
+        "effect": "ask"
+      },
+      "plan_message": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_message": {
+        "class": "send",
+        "accounts": "none",
+        "commits": "plan_message",
+        "operations": [
+          "send-message"
+        ],
+        "effect": "ask"
+      },
+      "plan_batch": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_batch": {
+        "class": "send",
+        "accounts": "none",
+        "commits": "plan_batch",
+        "operations": [
+          "send-batch"
+        ],
+        "effect": "ask"
+      },
+      "plan_decision": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "commit_decision": {
+        "class": "send",
+        "accounts": "none",
+        "commits": "plan_decision",
+        "operations": [
+          "send-decision"
+        ],
+        "effect": "ask"
+      },
+      "credits": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "get-credits"
+        ]
       }
     },
-    "sources": [],
-    "actions": [],
-    "events": {}
+    "sources": [
+      {
+        "id": "openrouter.credits",
+        "kind": "snapshot",
+        "signals": [
+          "bus"
+        ],
+        "output": "metric",
+        "method": "credits",
+        "input": {
+          "source": "credits"
+        },
+        "service": {
+          "id": "openrouter.credits",
+          "label": "OpenRouter credit"
+        },
+        "operations": [
+          "get-credits"
+        ],
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536
+      }
+    ],
+    "actions": [
+      {
+        "id": "openrouter.image",
+        "title": "Generate an image",
+        "description": "Generate one image on this account's credit after showing the model, the prompt, the reference images and the cost.",
+        "appliesTo": {
+          "sources": [
+            "openrouter.credits"
+          ]
+        },
+        "effect": "spend",
+        "preview": "plan_image",
+        "commit": "commit_image",
+        "input": {
+          "type": "object",
+          "title": "Image generation",
+          "properties": {
+            "model": {
+              "type": "string",
+              "title": "Model",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The image model slug, from list-models with output_modalities image."
+            },
+            "prompt": {
+              "type": "string",
+              "title": "Prompt",
+              "minLength": 1,
+              "maxLength": 8000,
+              "description": "What the image should show, exactly as it is sent."
+            },
+            "aspect_ratio": {
+              "type": "string",
+              "title": "Aspect ratio",
+              "enum": [
+                "1:1",
+                "1:2",
+                "1:3",
+                "1:4",
+                "1:8",
+                "2:1",
+                "2:3",
+                "3:1",
+                "2.35:1",
+                "3:2",
+                "3:4",
+                "4:1",
+                "4:3",
+                "4:5",
+                "5:2",
+                "5:4",
+                "5:7",
+                "7:5",
+                "8:1",
+                "9:16",
+                "16:9",
+                "9:19.5",
+                "19.5:9",
+                "9:20",
+                "20:9",
+                "9:21",
+                "21:9",
+                "auto"
+              ],
+              "description": "The image's shape; the provider clamps it to what the model supports."
+            },
+            "resolution": {
+              "type": "string",
+              "title": "Resolution",
+              "enum": [
+                "512",
+                "768",
+                "1K",
+                "1.5K",
+                "2K",
+                "4K"
+              ],
+              "description": "The resolution tier; omit it for the model's default."
+            },
+            "reference_image_urls": {
+              "type": "array",
+              "title": "Reference images",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "description": "https or data URLs for image-to-image, referred to in the prompt as image 1, image 2, and so on. Only for models that accept them."
+            }
+          },
+          "required": [
+            "model",
+            "prompt"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "Spend result",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Model"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Id"
+            },
+            "generation_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Generation"
+            },
+            "job_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Job"
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Status"
+            },
+            "text": {
+              "type": "string",
+              "title": "Text"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "model",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "openrouter.speech",
+        "title": "Generate speech",
+        "description": "Synthesise speech on this account's credit after showing the model, the voice, the text and the cost.",
+        "appliesTo": {
+          "sources": [
+            "openrouter.credits"
+          ]
+        },
+        "effect": "spend",
+        "preview": "plan_speech",
+        "commit": "commit_speech",
+        "input": {
+          "type": "object",
+          "title": "Speech generation",
+          "properties": {
+            "model": {
+              "type": "string",
+              "title": "Model",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The speech model slug, from list-models with output_modalities audio."
+            },
+            "input": {
+              "type": "string",
+              "title": "Text",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "The text to synthesise, exactly as it is spoken."
+            },
+            "voice": {
+              "type": "string",
+              "title": "Voice",
+              "maxLength": 200,
+              "description": "A voice identifier the model lists in supported_voices. Omit it for the model's default."
+            },
+            "instructions": {
+              "type": "string",
+              "title": "Delivery",
+              "maxLength": 1000,
+              "description": "Delivery guidance such as tone, pace or accent, for models that honour it."
+            },
+            "response_format": {
+              "type": "string",
+              "title": "Format",
+              "enum": [
+                "mp3",
+                "pcm"
+              ],
+              "description": "The audio format; omit it for mp3."
+            },
+            "speed": {
+              "type": "number",
+              "title": "Speed",
+              "description": "A playback speed multiplier, for models that honour it."
+            }
+          },
+          "required": [
+            "model",
+            "input"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "Spend result",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Model"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Id"
+            },
+            "generation_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Generation"
+            },
+            "job_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Job"
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Status"
+            },
+            "text": {
+              "type": "string",
+              "title": "Text"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "model",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "openrouter.video",
+        "title": "Start a video job",
+        "description": "Start one video job on this account's credit after showing the model, the prompt, the frames and the cost.",
+        "appliesTo": {
+          "sources": [
+            "openrouter.credits"
+          ]
+        },
+        "effect": "spend",
+        "preview": "plan_video",
+        "commit": "commit_video",
+        "input": {
+          "type": "object",
+          "title": "Video job",
+          "properties": {
+            "model": {
+              "type": "string",
+              "title": "Model",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The video model slug, from list-models with output_modalities video."
+            },
+            "prompt": {
+              "type": "string",
+              "title": "Prompt",
+              "maxLength": 8000,
+              "description": "What the video should show; optional only for image-to-video models."
+            },
+            "duration": {
+              "type": "integer",
+              "title": "Duration",
+              "minimum": 1,
+              "description": "The length in seconds, within the model's own range."
+            },
+            "resolution": {
+              "type": "string",
+              "title": "Resolution",
+              "enum": [
+                "360p",
+                "480p",
+                "720p",
+                "768p",
+                "1080p",
+                "1K",
+                "2K",
+                "4K"
+              ],
+              "description": "The output resolution; pair it with an aspect ratio, or use size instead."
+            },
+            "aspect_ratio": {
+              "type": "string",
+              "title": "Aspect ratio",
+              "enum": [
+                "16:9",
+                "9:16",
+                "1:1",
+                "4:3",
+                "3:4",
+                "3:2",
+                "2:3",
+                "21:9",
+                "9:21"
+              ],
+              "description": "The video's shape."
+            },
+            "size": {
+              "type": "string",
+              "title": "Size",
+              "maxLength": 32,
+              "description": "An exact WIDTHxHEIGHT size such as 1280x720, instead of a resolution and an aspect ratio."
+            },
+            "first_frame_image_url": {
+              "type": "string",
+              "title": "First frame",
+              "maxLength": 2048,
+              "description": "The https or data URL the video starts from, for models that accept frame images."
+            },
+            "last_frame_image_url": {
+              "type": "string",
+              "title": "Last frame",
+              "maxLength": 2048,
+              "description": "The https or data URL the video ends on, for models that accept last frames."
+            },
+            "reference_image_urls": {
+              "type": "array",
+              "title": "Reference images",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "description": "https or data URLs referred to in the prompt as image 1, image 2, and so on."
+            },
+            "generate_audio": {
+              "type": "boolean",
+              "title": "Generate audio",
+              "description": "Also generate audio, when the model can."
+            },
+            "seed": {
+              "type": "integer",
+              "title": "Seed",
+              "description": "A seed for repeatable output, when the model honours it."
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "Spend result",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Model"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Id"
+            },
+            "generation_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Generation"
+            },
+            "job_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Job"
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Status"
+            },
+            "text": {
+              "type": "string",
+              "title": "Text"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "model",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "openrouter.transcription",
+        "title": "Transcribe audio",
+        "description": "Transcribe audio on this account's credit after showing the model, the audio source, the format and the cost.",
+        "appliesTo": {
+          "sources": [
+            "openrouter.credits"
+          ]
+        },
+        "effect": "spend",
+        "preview": "plan_transcription",
+        "commit": "commit_transcription",
+        "input": {
+          "type": "object",
+          "title": "Transcription",
+          "properties": {
+            "model": {
+              "type": "string",
+              "title": "Model",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The transcription model slug, such as openai/whisper-large-v3."
+            },
+            "audio_url": {
+              "type": "string",
+              "title": "Audio URL",
+              "maxLength": 2048,
+              "description": "The https URL of the audio; preferred over audio_base64."
+            },
+            "audio_base64": {
+              "type": "string",
+              "title": "Audio bytes",
+              "maxLength": 44000,
+              "description": "Base64 audio for small clips only; it requires format."
+            },
+            "format": {
+              "type": "string",
+              "title": "Format",
+              "enum": [
+                "wav",
+                "mp3",
+                "flac",
+                "m4a",
+                "ogg",
+                "webm",
+                "aac"
+              ],
+              "description": "The audio container; required with audio_base64, and inferred otherwise."
+            },
+            "language": {
+              "type": "string",
+              "title": "Language",
+              "maxLength": 16,
+              "description": "An ISO-639-1 language hint such as en; detected when omitted."
+            },
+            "timestamps": {
+              "type": "string",
+              "title": "Timestamps",
+              "enum": [
+                "segment",
+                "word"
+              ],
+              "description": "Return timestamped segments or words; omit it for plain text."
+            },
+            "diarize": {
+              "type": "boolean",
+              "title": "Label speakers",
+              "description": "Label speakers, for models that support diarisation."
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "Spend result",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Model"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Id"
+            },
+            "generation_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Generation"
+            },
+            "job_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Job"
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Status"
+            },
+            "text": {
+              "type": "string",
+              "title": "Text"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "model",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "openrouter.message",
+        "title": "Send a chat message",
+        "description": "Run one chat completion on this account's credit after showing the model, the message and the routing.",
+        "appliesTo": {
+          "sources": [
+            "openrouter.credits"
+          ]
+        },
+        "effect": "spend",
+        "preview": "plan_message",
+        "commit": "commit_message",
+        "input": {
+          "type": "object",
+          "title": "Chat message",
+          "properties": {
+            "model": {
+              "type": "string",
+              "title": "Model",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The model slug, from list-models."
+            },
+            "message": {
+              "type": "string",
+              "title": "Message",
+              "minLength": 1,
+              "maxLength": 32000,
+              "description": "The user message to send, exactly as written."
+            },
+            "system": {
+              "type": "string",
+              "title": "System prompt",
+              "maxLength": 16000,
+              "description": "An optional system prompt, sent as the first message with role system."
+            },
+            "provider": {
+              "description": "Provider routing, for an evaluation that needs zero provider variance.",
+              "type": "object",
+              "title": "Provider routing",
+              "properties": {
+                "order": {
+                  "type": "array",
+                  "title": "Order",
+                  "maxItems": 32,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "description": "Provider slugs to try first."
+                },
+                "only": {
+                  "type": "array",
+                  "title": "Only",
+                  "maxItems": 32,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "description": "Restrict routing to these provider slugs."
+                },
+                "ignore": {
+                  "type": "array",
+                  "title": "Ignore",
+                  "maxItems": 32,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "description": "Provider slugs to exclude from routing."
+                },
+                "allow_fallbacks": {
+                  "type": "boolean",
+                  "title": "Allow fallbacks",
+                  "description": "When false, use only the pinned provider and fail instead of falling back."
+                },
+                "sort": {
+                  "type": "string",
+                  "title": "Sort",
+                  "enum": [
+                    "price",
+                    "throughput",
+                    "latency",
+                    "exacto"
+                  ],
+                  "description": "How to rank candidate providers when order is not set."
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "reasoning_effort": {
+              "type": "string",
+              "title": "Reasoning effort",
+              "enum": [
+                "max",
+                "xhigh",
+                "high",
+                "medium",
+                "low",
+                "minimal",
+                "none"
+              ],
+              "description": "How hard a reasoning model should think; omit it for the model's default."
+            },
+            "max_tokens": {
+              "type": "integer",
+              "title": "Max tokens",
+              "minimum": 1,
+              "description": "Cap the total tokens generated, including reasoning."
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "title": "Timeout",
+              "minimum": 1,
+              "description": "Abort the call after this many milliseconds; the generation may already have been billed."
+            }
+          },
+          "required": [
+            "model",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "Spend result",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Model"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Id"
+            },
+            "generation_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Generation"
+            },
+            "job_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Job"
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Status"
+            },
+            "text": {
+              "type": "string",
+              "title": "Text"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "model",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "openrouter.batch",
+        "title": "Submit a batch",
+        "description": "Submit one inference batch on this account's credit after showing the endpoint, the model and every request.",
+        "appliesTo": {
+          "sources": [
+            "openrouter.credits"
+          ]
+        },
+        "effect": "spend",
+        "preview": "plan_batch",
+        "commit": "commit_batch",
+        "input": {
+          "type": "object",
+          "title": "Batch",
+          "properties": {
+            "endpoint": {
+              "type": "string",
+              "title": "Endpoint",
+              "enum": [
+                "/v1/chat/completions",
+                "/v1/responses",
+                "/v1/messages",
+                "/v1/embeddings",
+                "/v1/audio/speech"
+              ],
+              "description": "The API shape every request body in this batch targets."
+            },
+            "model": {
+              "type": "string",
+              "title": "Model",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The model slug every request runs on."
+            },
+            "requests": {
+              "type": "array",
+              "title": "Requests",
+              "minItems": 1,
+              "maxItems": 1000,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "custom_id": {
+                    "type": "string",
+                    "title": "Custom id",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "An id of your own, echoed back on the matching result."
+                  },
+                  "body": {
+                    "type": "object",
+                    "title": "Body",
+                    "description": "The request body exactly as you would POST it to the endpoint, without model."
+                  }
+                },
+                "required": [
+                  "custom_id",
+                  "body"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The requests to run; all share the same endpoint and model."
+            },
+            "provider_only": {
+              "type": "array",
+              "title": "Only these providers",
+              "maxItems": 32,
+              "items": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "description": "Restrict routing to these provider slugs."
+            }
+          },
+          "required": [
+            "endpoint",
+            "model",
+            "requests"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "Spend result",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Model"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Id"
+            },
+            "generation_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Generation"
+            },
+            "job_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Job"
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Status"
+            },
+            "text": {
+              "type": "string",
+              "title": "Text"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "model",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "openrouter.decision",
+        "title": "Ask for a decision",
+        "description": "Run one decision request on this account's credit after showing the model, the state and every question.",
+        "appliesTo": {
+          "sources": [
+            "openrouter.credits"
+          ]
+        },
+        "effect": "spend",
+        "preview": "plan_decision",
+        "commit": "commit_decision",
+        "input": {
+          "type": "object",
+          "title": "Decision request",
+          "properties": {
+            "model": {
+              "type": "string",
+              "title": "Model",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The decision model slug; search-docs decisions lists the current ones."
+            },
+            "state": {
+              "title": "State",
+              "description": "What to decide about: a string, or a JSON object or array, including image_url parts for a box question."
+            },
+            "questions": {
+              "type": "object",
+              "title": "Questions",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "noul",
+                      "choice",
+                      "score",
+                      "box"
+                    ],
+                    "title": "Kind",
+                    "description": "The kind of answer: noul, choice, score or box."
+                  },
+                  "instructions": {
+                    "type": "string",
+                    "title": "Instructions",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "description": "What to answer about the state."
+                  },
+                  "criteria": {
+                    "description": "The kind's own criteria: a true and false pair, an option map, an ordered rubric, or nothing for a box or a noul."
+                  }
+                },
+                "required": [
+                  "type",
+                  "instructions"
+                ],
+                "additionalProperties": false
+              },
+              "description": "A map of question id to question."
+            },
+            "provider": {
+              "description": "Provider routing, with the same shape as a chat completion's provider object.",
+              "type": "object",
+              "title": "Provider routing",
+              "properties": {
+                "order": {
+                  "type": "array",
+                  "title": "Order",
+                  "maxItems": 32,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "description": "Provider slugs to try first."
+                },
+                "only": {
+                  "type": "array",
+                  "title": "Only",
+                  "maxItems": 32,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "description": "Restrict routing to these provider slugs."
+                },
+                "ignore": {
+                  "type": "array",
+                  "title": "Ignore",
+                  "maxItems": 32,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "description": "Provider slugs to exclude from routing."
+                },
+                "allow_fallbacks": {
+                  "type": "boolean",
+                  "title": "Allow fallbacks",
+                  "description": "When false, use only the pinned provider and fail instead of falling back."
+                },
+                "sort": {
+                  "type": "string",
+                  "title": "Sort",
+                  "enum": [
+                    "price",
+                    "throughput",
+                    "latency",
+                    "exacto"
+                  ],
+                  "description": "How to rank candidate providers when order is not set."
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "model",
+            "state",
+            "questions"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "title": "Spend result",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Account"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Model"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Id"
+            },
+            "generation_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Generation"
+            },
+            "job_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Job"
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Status"
+            },
+            "text": {
+              "type": "string",
+              "title": "Text"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ],
+              "title": "Trust"
+            }
+          },
+          "required": [
+            "account",
+            "model",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "events": {
+      "changed": {}
+    }
   },
   "scripts": {
     "bundle": "node scripts/build.mjs",

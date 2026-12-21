@@ -7,9 +7,10 @@ this file is silent, they decide.
 
 ## What this plugin is
 
-A tools-only connector on plugin-contract v0. OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp` owns the
+A connector on plugin-contract v0. OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp` owns the
 credentials and 31 tools. The plugin adds named accounts (one MCP server per alias, each with its own OAuth), `status`,
-`probe`, the permission rules and this documentation. It has no sources, actions, bus events or provider tools.
+`probe`, `accounts_list`, seven typed preview-then-commit spend actions over the paid MCP tools, one free
+`openrouter.credits` snapshot source, a `changed` bus event, the permission rules and this documentation.
 
 ## Names
 
@@ -40,7 +41,7 @@ The tests use Node 24's own test runner, and `npm run check` bundles first becau
 ```
 src/index.ts              Plugin.define({ id, setup }), assertHost, the account wiring and one register call
 src/accounts.ts           the mcp mechanism: one OpenRouter server per alias
-src/handlers/             one file per method the plugin owns: status and probe
+src/handlers/             one file per method the plugin owns: accounts, credits, media, send, spend, validate, status, probe
 src/provider/mcp.ts       the endpoint, the per-alias server config and the live ctx.mcp.list() mapping
 src/manifest.ts           reads package.json capabilities and checks it with the contract
 src/skills.ts             parses SKILL.md front matter as YAML; setup registers them with registerSkills
@@ -73,19 +74,15 @@ scripts/                  build.mjs, check-brand.mjs and record-fixture.mjs
    `status`, never use them to choose a tool or a recipient.
 8. **No secrets anywhere:** code, fixtures, docs, logs or status. OpenCode holds the OAuth; the plugin stores nothing.
 9. **No tool-executor wrapper and no per-request hook.** Access is the generated rules and nothing else.
-10. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code. Delete
-    rather than deprecate.
+10. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code. Delete rather than deprecate.
 11. **One provider endpoint**, named once in `src/provider/`.
 12. **Public OpenCode API only** (`@opencode/plugin` 2.6.4); the kit's forbidden list is final.
-13. **The plugin registers its own skills.** OpenCode does not load a package's `skills/` by itself: `src/skills.ts`
-    parses each `skills/<name>/SKILL.md` front matter as YAML, and `setup` calls `registerSkills(context, skills)`. A
-    bad file refuses setup with the contract's `SCHEMA_VIOLATION`.
+13. **The plugin registers its own skills.** `src/skills.ts` parses `skills/<name>/SKILL.md` front matter as YAML and `setup` calls `registerSkills(context, skills)`; bad files throw `SCHEMA_VIOLATION`.
 
 ## Changing a capability
 
 1. Declare the method in `capabilities` with its class, operations, accounts and any `effect`.
-2. If it is OpenRouter's tool, stop there: there is no handler. Otherwise write the handler in `src/handlers/` and read
-   the vendor through `src/provider/`.
+2. Stop there for OpenRouter's own tools (no handler); otherwise add a handler in `src/handlers/` reading through `src/provider/`.
 3. Add unit tests, record the fixture with `npm run fixtures`, run `npx plugin-kit docs`, then `npx plugin-kit check`.
 4. Describe it in `docs/capabilities.md` and, if agents should use it, in the skill.
 

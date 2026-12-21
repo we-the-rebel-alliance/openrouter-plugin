@@ -54,3 +54,42 @@ test("a read still runs under access all and ask-changes, so the ask fences only
     assert.equal(evaluate(rules, toolAction("openrouter-work", "a-tool-added-later")), "ask")
   }
 })
+
+// ── The spend actions ──────────────────────────────────────────────────
+
+/** The seven commits a spend action runs, in the manifest's order. */
+const COMMITS = manifest.actions.map((action) => action.commit)
+
+test("every spend commit asks at all and ask-changes, and is off under read-only", () => {
+  for (const level of ["all", "ask-changes", "read-only"] as const) {
+    const expected = level === "read-only" ? "deny" : "ask"
+    const rules = rulesFor(manifest, level, ALIASES)
+    for (const method of COMMITS) {
+      assert.equal(evaluate(rules, `openrouter.${method}`), expected, `${method} at ${level}`)
+    }
+  }
+})
+
+test("every spend preview is a read that runs at every level, so a person can always see the cost first", () => {
+  for (const level of ["all", "ask-changes", "read-only"] as const) {
+    const rules = rulesFor(manifest, level, ALIASES)
+    for (const action of manifest.actions) {
+      assert.equal(evaluate(rules, `openrouter.${action.preview}`), "allow", `${action.preview} at ${level}`)
+    }
+  }
+})
+
+test("the credits source read runs at every level, because it spends nothing", () => {
+  for (const level of ["all", "ask-changes", "read-only"] as const) {
+    const rules = rulesFor(manifest, level, ALIASES)
+    assert.equal(evaluate(rules, "openrouter.credits"), "allow", `credits at ${level}`)
+  }
+})
+
+test("the billed MCP tools keep their own ask beside the new actions, so a direct call is fenced too", () => {
+  const billed = ["send-message", "send-batch", "send-decision", "transcribe-audio", "generate-image", "generate-speech", "generate-video"]
+  for (const tool of billed) {
+    assert.equal(manifest.methods[`mcp:${tool}`]?.effect, "ask", tool)
+    assert.equal(evaluate(rulesFor(manifest, "all", ALIASES), toolAction("openrouter-work", tool)), "ask", tool)
+  }
+})

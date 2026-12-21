@@ -102,13 +102,14 @@ test("two aliases resolve to the two MCP servers OpenCode signs in to", () => {
   assert.equal(accountName(manifest.plugin.name, "personal"), "openrouter-personal")
 })
 
-test("the methods table is status, accounts_list, probe, 31 reviewed MCP tools and the mcp:* default", () => {
+test("the methods table is the plugin's own nine, the seven spend pairs, 31 reviewed MCP tools and the mcp:* default", () => {
   assert.equal(MCP_ROWS.length, 31)
-  assert.equal(Object.keys(manifest.methods).length, 35)
+  assert.equal(Object.keys(manifest.methods).length, 50)
   assert.deepEqual([...MCP_ROWS].map((method) => method.slice("mcp:".length)).sort(), [...READS, ...RECIPES, ...WRITES, ...SENDS].sort())
   assert.deepEqual(manifest.methods.status, { class: "read", accounts: "none" })
   assert.deepEqual(manifest.methods.accounts_list, { class: "read", accounts: "none" })
   assert.deepEqual(manifest.methods.probe, { class: "read", accounts: "optional" })
+  assert.deepEqual(manifest.methods.credits, { class: "read", accounts: "optional", operations: ["get-credits"] })
   assert.deepEqual(manifest.methods["mcp:*"], { class: "write", accounts: "optional", effect: "ask" })
 })
 
@@ -155,10 +156,10 @@ test("a tool OpenRouter adds later is class write, never a read that runs unrevi
   assert.equal(manifest.methods["mcp:*"]?.class, "write")
 })
 
-test("the plugin has no sources, no actions and no bus events", () => {
-  assert.deepEqual(manifest.sources, [])
-  assert.deepEqual(manifest.actions, [])
-  assert.deepEqual(manifest.events, {})
+test("the plugin declares one free credits snapshot, seven spend actions and one bus event", () => {
+  assert.deepEqual(manifest.sources.map((source) => source.id), ["openrouter.credits"])
+  assert.equal(manifest.actions.length, 7)
+  assert.deepEqual(manifest.events, { changed: {} })
 })
 
 test("the manifest and the handler table declare the same methods, and no MCP row has a handler", () => {

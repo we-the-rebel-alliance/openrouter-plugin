@@ -42,19 +42,43 @@ Every method, source, action and bus event the manifest declares.
 | `mcp:send-message` | send | optional | `send-message` |
 | `mcp:send-feedback` | send | optional | `send-feedback` |
 | `mcp:*` | write | optional | none |
+| `plan_image` | read | optional | none |
+| `commit_image` | write | none | `generate-image` |
+| `plan_speech` | read | optional | none |
+| `commit_speech` | write | none | `generate-speech` |
+| `plan_video` | read | optional | none |
+| `commit_video` | write | none | `generate-video` |
+| `plan_transcription` | read | optional | none |
+| `commit_transcription` | write | none | `transcribe-audio` |
+| `plan_message` | read | optional | none |
+| `commit_message` | send | none | `send-message` |
+| `plan_batch` | read | optional | none |
+| `commit_batch` | send | none | `send-batch` |
+| `plan_decision` | read | optional | none |
+| `commit_decision` | send | none | `send-decision` |
+| `credits` | read | optional | `get-credits` |
 
 ### Sources
 
 | Source | Kind | Reads or output | Method | Cost |
 |---|---|---|---|---|
+| `openrouter.credits` | snapshot | `metric` | `credits` | free |
 
 ### Actions
 
-None.
+| Action | Effect | Preview | Commit |
+|---|---|---|---|
+| `openrouter.image` | spend | `plan_image` | `commit_image` |
+| `openrouter.speech` | spend | `plan_speech` | `commit_speech` |
+| `openrouter.video` | spend | `plan_video` | `commit_video` |
+| `openrouter.transcription` | spend | `plan_transcription` | `commit_transcription` |
+| `openrouter.message` | spend | `plan_message` | `commit_message` |
+| `openrouter.batch` | spend | `plan_batch` | `commit_batch` |
+| `openrouter.decision` | spend | `plan_decision` | `commit_decision` |
 
 ### Bus events
 
-None.
+`rpc.openrouter.changed`
 <!-- /generated:capabilities -->
 
 ## Notes
@@ -79,16 +103,32 @@ None.
 - **`mcp:*` is a write.** A tool OpenRouter adds later is unreviewed: class `write` with `effect: "ask"` makes it ask at
   `all` and `ask-changes` and stay off under `read-only`, so it never runs unasked. The specific rows above carry the
   reviewed classes and are emitted after the wildcard, so a known read keeps running at `read-only`.
-- **No sources.** The plugin cannot read OpenRouter's tool stream as a feed with a cursor, so it declares none and adds
-  no `events_list`.
-- **No actions.** An action needs a preview method and a separate commit method, and OpenRouter's tools write on the
-  call; `register` also refuses a handler for a pass-through MCP method. Contract decision D12
-  (`plugin-contract#74`) settles it for this plugin class: a tools-only plugin over a vendor's MCP server declares no
-  `sources` and no `actions`, and shows a sending or billed tool by its class and `effect: "ask"`. So the spend
-  classification lives in each row's class and in the docs instead of an `actions[].effect`; a pass-through action
-  shape would need a contract change and a host-signed preview and commit.
-- **No bus events.** The plugin performs no write of its own, so it has no `changed` nudge to emit and declares `events:
-  {}`.
+- **One source, and it is free.** `openrouter.credits` is a `metric` snapshot: the credit remaining in US dollars, and
+  the purchased and used totals behind it. It reads OpenRouter's `get-credits`, which spends nothing, and it declares
+  `cost: { class: "free" }`. Its read is `credits`, so a dashboard or an agent reads the balance the same way, and its
+  probe answers the alias's own identity.
+- **Seven spend actions.** `openrouter.image`, `openrouter.speech`, `openrouter.video`, `openrouter.transcription`,
+  `openrouter.message`, `openrouter.batch` and `openrouter.decision` are typed preview-then-commit actions with
+  `effect: "spend"`. Each `plan_*` method is a read: it checks the person's own input, writes nothing, calls neither
+  OpenRouter nor its MCP server, and answers the model and every input it would send, the changes, the cost and the
+  `planId`. Each `commit_*` method takes only `{ planId }`: it resolves its account from the plan the register kept,
+  re-validates the plan's own values with the same checks the preview ran, runs the vendor's one tool once, and answers
+  what it reports. A plan another action answered, a plan made for another alias, or a plan whose values no longer pass
+  the vendor's schema is refused instead of run.
+- **Every commit asks.** Each `commit_*` row carries `effect: "ask"`, so a spend asks even at `access: "all"` and is
+  off under `read-only`. The preview runs at every level, so a person can always see the cost before deciding. The
+  billed MCP tools keep their own `effect: "ask"` too, so a direct call is fenced the same way as an action.
+- **The vendor's own names.** Every tool input keeps the vendor's parameter names and types: `aspect_ratio`,
+  `resolution`, `reference_image_urls`, `first_frame_image_url`, `last_frame_image_url`, `response_format`, `audio_url`,
+  `audio_base64`, `timestamps` and `diarize` for the media tools; `message`, `system`, `provider`, `reasoning_effort`,
+  `max_tokens` and `timeout_ms` for a message; `endpoint`, `model`, `requests` and `provider_only` for a batch; `state`
+  and `questions` for a decision. A value outside a tool's schema is refused before a plan exists.
+- **`send-feedback` is not an action.** It reports feedback about a generation to OpenRouter's team, and it is neither
+  paid nor a change to the person's own account, so it stays a pass-through `send` with `effect: "ask"`. Nothing wraps
+  it in a preview and a commit.
+- **One bus event.** A commit emits `changed` for `openrouter.credits`, the source every spend action declares it
+  applies to, so a dashboard reading the balance refreshes. The nudge carries no content, and it is best effort: the
+  vendor call has already happened, so a refused nudge is not a failed spend.
 - **`status` and `probe`.** `status` takes no account and reports the version, host and every alias. The contract
   `status` shape is closed and has no `access` field: the access level is the `access` option and the generated
   permission rules, and a missing rule shows as `unguardedAgents` and `nextStep`. `probe` answers OpenCode's own MCP

@@ -1004,14 +1004,14 @@ var require_foldFlowLines = __commonJS({
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
     var FOLD_QUOTED = "quoted";
-    function foldFlowLines(text3, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+    function foldFlowLines(text4, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
       if (!lineWidth || lineWidth < 0)
-        return text3;
+        return text4;
       if (lineWidth < minContentWidth)
         minContentWidth = 0;
       const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-      if (text3.length <= endStep)
-        return text3;
+      if (text4.length <= endStep)
+        return text4;
       const folds = [];
       const escapedFolds = {};
       let end = lineWidth - indent.length;
@@ -1028,14 +1028,14 @@ var require_foldFlowLines = __commonJS({
       let escStart = -1;
       let escEnd = -1;
       if (mode === FOLD_BLOCK) {
-        i = consumeMoreIndentedLines(text3, i, indent.length);
+        i = consumeMoreIndentedLines(text4, i, indent.length);
         if (i !== -1)
           end = i + endStep;
       }
-      for (let ch; ch = text3[i += 1]; ) {
+      for (let ch; ch = text4[i += 1]; ) {
         if (mode === FOLD_QUOTED && ch === "\\") {
           escStart = i;
-          switch (text3[i + 1]) {
+          switch (text4[i + 1]) {
             case "x":
               i += 3;
               break;
@@ -1052,12 +1052,12 @@ var require_foldFlowLines = __commonJS({
         }
         if (ch === "\n") {
           if (mode === FOLD_BLOCK)
-            i = consumeMoreIndentedLines(text3, i, indent.length);
+            i = consumeMoreIndentedLines(text4, i, indent.length);
           end = i + indent.length + endStep;
           split = void 0;
         } else {
           if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-            const next = text3[i + 1];
+            const next = text4[i + 1];
             if (next && next !== " " && next !== "\n" && next !== "	")
               split = i;
           }
@@ -1069,12 +1069,12 @@ var require_foldFlowLines = __commonJS({
             } else if (mode === FOLD_QUOTED) {
               while (prev === " " || prev === "	") {
                 prev = ch;
-                ch = text3[i += 1];
+                ch = text4[i += 1];
                 overflow = true;
               }
               const j = i > escEnd + 1 ? i - 2 : escStart - 1;
               if (escapedFolds[j])
-                return text3;
+                return text4;
               folds.push(j);
               escapedFolds[j] = true;
               end = j + endStep;
@@ -1089,39 +1089,39 @@ var require_foldFlowLines = __commonJS({
       if (overflow && onOverflow)
         onOverflow();
       if (folds.length === 0)
-        return text3;
+        return text4;
       if (onFold)
         onFold();
-      let res = text3.slice(0, folds[0]);
+      let res = text4.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
         const fold = folds[i2];
-        const end2 = folds[i2 + 1] || text3.length;
+        const end2 = folds[i2 + 1] || text4.length;
         if (fold === 0)
           res = `
-${indent}${text3.slice(0, end2)}`;
+${indent}${text4.slice(0, end2)}`;
         else {
           if (mode === FOLD_QUOTED && escapedFolds[fold])
-            res += `${text3[fold]}\\`;
+            res += `${text4[fold]}\\`;
           res += `
-${indent}${text3.slice(fold + 1, end2)}`;
+${indent}${text4.slice(fold + 1, end2)}`;
         }
       }
       return res;
     }
-    function consumeMoreIndentedLines(text3, i, indent) {
+    function consumeMoreIndentedLines(text4, i, indent) {
       let end = i;
       let start = i + 1;
-      let ch = text3[start];
+      let ch = text4[start];
       while (ch === " " || ch === "	") {
         if (i < start + indent) {
-          ch = text3[++i];
+          ch = text4[++i];
         } else {
           do {
-            ch = text3[++i];
+            ch = text4[++i];
           } while (ch && ch !== "\n");
           end = i;
           start = i + 1;
-          ch = text3[start];
+          ch = text4[start];
         }
       }
       return end;
@@ -12148,7 +12148,7 @@ var memo = {
   attach(inst) {
     var _a3;
     let isRecursiveInst;
-    let rechecked = false;
+    let rechecked2 = false;
     let lastCtx;
     let lastBucket;
     (_a3 = inst._zod).deferred ?? (_a3.deferred = []);
@@ -12163,10 +12163,10 @@ var memo = {
               inst._zod.run = base;
             return base(payload, ctx);
           }
-          if (walked === PROVEN || rechecked)
+          if (walked === PROVEN || rechecked2)
             isRecursiveInst = true;
           else
-            rechecked = true;
+            rechecked2 = true;
         }
         const input = payload.value;
         if (!isRef(input))
@@ -16910,8 +16910,8 @@ function credentialValue(value, quoted, key, query) {
   if (v.length < (loose ? 8 : 6)) return false;
   return /\d/.test(v) || /[^A-Za-z0-9]/.test(v) || /.[A-Z]/.test(v);
 }
-function secretFindings(text3) {
-  const value = String(text3 ?? "");
+function secretFindings(text4) {
+  const value = String(text4 ?? "");
   const findings = [];
   const add = (kind, index, assignment) => {
     findings.push(assignment === void 0 ? { kind, index } : { kind, index, assignment });
@@ -16949,8 +16949,8 @@ function secretFindings(text3) {
   }
   return findings;
 }
-function secretKinds(text3) {
-  return [...new Set(secretFindings(text3).map((finding) => finding.kind))];
+function secretKinds(text4) {
+  return [...new Set(secretFindings(text4).map((finding) => finding.kind))];
 }
 
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-AFOVGCRD.js
@@ -18459,8 +18459,8 @@ function fail(code, what, next) {
   };
 }
 function safeDetail(raw) {
-  const text3 = typeof raw === "string" ? raw : raw instanceof Error ? raw.message : "";
-  const line = text3.replace(/[\u0000-\u001f\u007f]+/gu, " ").replace(/\s+/gu, " ").trim();
+  const text4 = typeof raw === "string" ? raw : raw instanceof Error ? raw.message : "";
+  const line = text4.replace(/[\u0000-\u001f\u007f]+/gu, " ").replace(/\s+/gu, " ").trim();
   if (line === "") return "";
   const secrets = secretKinds(line);
   if (secrets.length > 0) return `(redacted ${secrets.join(", ")})`;
@@ -18571,13 +18571,13 @@ async function resolveFromEndpoint(endpoint, audience, account, options, isExpli
       redirect: "error",
       signal
     });
-    const text3 = await response.text().catch(() => "");
+    const text4 = await response.text().catch(() => "");
     let body = void 0;
-    if (text3.trim() !== "") {
+    if (text4.trim() !== "") {
       try {
-        body = JSON.parse(text3);
+        body = JSON.parse(text4);
       } catch {
-        body = text3;
+        body = text4;
       }
     }
     if (response.status === 401) {
@@ -18941,13 +18941,13 @@ async function resolveConnectorFromEndpoint(endpoint, kind, account, options) {
       redirect: "error",
       signal
     });
-    const text3 = await response.text().catch(() => "");
+    const text4 = await response.text().catch(() => "");
     let body = void 0;
-    if (text3.trim() !== "") {
+    if (text4.trim() !== "") {
       try {
-        body = JSON.parse(text3);
+        body = JSON.parse(text4);
       } catch {
-        body = text3;
+        body = text4;
       }
     }
     if (response.status === 401) {
@@ -19295,15 +19295,15 @@ var IDENTITY_MAX = 320;
 var REASON_MAX = 160;
 function redactReason(reason) {
   if (typeof reason !== "string" || reason.length === 0) return "No reason was given.";
-  let text3 = reason.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().replace(/([?&][^=\s&]+)=[^&\s]*/g, "$1=\u2026").replace(/\b(Bearer|Basic)\s+\S+/gi, "$1 \u2026").replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, "\u2026").replace(/\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][A-Za-z0-9_-]{12,}\b/g, "\u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
-  if (text3.length === 0) text3 = "No reason was given.";
-  if (text3.length > REASON_MAX) {
+  let text4 = reason.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().replace(/([?&][^=\s&]+)=[^&\s]*/g, "$1=\u2026").replace(/\b(Bearer|Basic)\s+\S+/gi, "$1 \u2026").replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, "\u2026").replace(/\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][A-Za-z0-9_-]{12,}\b/g, "\u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
+  if (text4.length === 0) text4 = "No reason was given.";
+  if (text4.length > REASON_MAX) {
     let end = REASON_MAX - 1;
-    const code = text3.charCodeAt(end - 1);
+    const code = text4.charCodeAt(end - 1);
     if (end > 0 && code >= 55296 && code <= 56319) end--;
-    text3 = `${text3.slice(0, end)}\u2026`;
+    text4 = `${text4.slice(0, end)}\u2026`;
   }
-  return text3;
+  return text4;
 }
 function statusShortfall(shortfall) {
   return {
@@ -19427,9 +19427,9 @@ function defaultEventLogPath(name) {
 }
 var SAFE_TEXT_MAX = 128;
 function safeText(value, fallback) {
-  const text3 = value.trim() === "" ? fallback : value;
-  if (secretKinds(text3).length > 0) return "redacted";
-  const plain23 = text3.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  const text4 = value.trim() === "" ? fallback : value;
+  if (secretKinds(text4).length > 0) return "redacted";
+  const plain23 = text4.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
   if (plain23 === "") return fallback;
   return plain23.length > SAFE_TEXT_MAX ? plain23.slice(0, SAFE_TEXT_MAX) : plain23;
 }
@@ -19521,8 +19521,8 @@ function serialise(value) {
     return void 0;
   }
 }
-function holdsSecret(text3) {
-  return secretKinds(text3).length > 0;
+function holdsSecret(text4) {
+  return secretKinds(text4).length > 0;
 }
 var ACCOUNT = ALIAS_PATTERN;
 var ONE_LINE_RE = /^[^\r\n]+$/;
@@ -19596,11 +19596,11 @@ function isPlainObject2(value) {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
-function surrogateProblem(text3) {
-  for (let index = 0; index < text3.length; index++) {
-    const unit = text3.charCodeAt(index);
+function surrogateProblem(text4) {
+  for (let index = 0; index < text4.length; index++) {
+    const unit = text4.charCodeAt(index);
     if (unit >= 55296 && unit <= 56319) {
-      const next = text3.charCodeAt(index + 1);
+      const next = text4.charCodeAt(index + 1);
       if (!(next >= 56320 && next <= 57343)) return "holds a lone surrogate";
       index++;
     } else if (unit >= 56320 && unit <= 57343) {
@@ -19619,18 +19619,18 @@ function textProblem(value, what, max = 200) {
   return void 0;
 }
 function accountProblem(value) {
-  const text3 = textProblem(value, "the account", 32);
-  if (text3 !== void 0) return text3;
+  const text4 = textProblem(value, "the account", 32);
+  if (text4 !== void 0) return text4;
   return ACCOUNT_ALIAS.test(value) ? void 0 : "the account is not an alias: lowercase letters, digits and underscores, starting with a letter";
 }
 function kidProblem(value) {
-  const text3 = textProblem(value, "the key id", 64);
-  if (text3 !== void 0) return text3;
+  const text4 = textProblem(value, "the key id", 64);
+  if (text4 !== void 0) return text4;
   return KID.test(value) ? void 0 : "the key id holds a character other than letters, digits, dot, underscore, colon or hyphen";
 }
 function jtiProblem(value) {
-  const text3 = textProblem(value, "the grant id", 128);
-  if (text3 !== void 0) return text3;
+  const text4 = textProblem(value, "the grant id", 128);
+  if (text4 !== void 0) return text4;
   return JTI.test(value) ? void 0 : "the grant id holds a character other than letters, digits, dot, underscore, colon or hyphen";
 }
 function hashProblem(value, what) {
@@ -19645,15 +19645,15 @@ var GrantInputError = class extends Error {
 var INDEX = /^(?:0|[1-9]\d*)$/;
 var MAX_SCOPE_TEXT = 200;
 var CONTROL2 = /[\u0000-\u001f\u007f-\u009f]/;
-function emit(sink, text3) {
-  sink.bytes += Buffer.byteLength(text3, "utf8");
+function emit(sink, text4) {
+  sink.bytes += Buffer.byteLength(text4, "utf8");
   if (sink.bytes > MAX_INPUT_BYTES) throw new GrantInputError(`the canonical JSON is over ${MAX_INPUT_BYTES} bytes`);
-  sink.parts.push(text3);
+  sink.parts.push(text4);
 }
-function emitString(sink, text3) {
-  const surrogate = surrogateProblem(text3);
+function emitString(sink, text4) {
+  const surrogate = surrogateProblem(text4);
   if (surrogate !== void 0) throw new GrantInputError(`a string ${surrogate}`);
-  emit(sink, JSON.stringify(text3));
+  emit(sink, JSON.stringify(text4));
 }
 function dataProperty(value, key, what) {
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
@@ -19777,7 +19777,7 @@ var StrictJsonError = class extends Error {
   }
 };
 var NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/;
-function strictJson(text3, what) {
+function strictJson(text4, what) {
   let index = 0;
   const fail2 = (detail2) => {
     throw new StrictJsonError(`${what} ${detail2}`);
@@ -19786,22 +19786,22 @@ function strictJson(text3, what) {
     throw new StrictJsonError(`${what} holds a duplicate key`);
   };
   const skip = () => {
-    while (index < text3.length) {
-      const character = text3[index];
+    while (index < text4.length) {
+      const character = text4[index];
       if (character === " " || character === "	" || character === "\n" || character === "\r") index++;
       else break;
     }
   };
   const parseString = () => {
-    if (text3[index] !== '"') fail2("is not JSON");
+    if (text4[index] !== '"') fail2("is not JSON");
     const start = index;
     index++;
-    while (index < text3.length) {
-      const code = text3.charCodeAt(index);
+    while (index < text4.length) {
+      const code = text4.charCodeAt(index);
       if (code === 34) {
         index++;
         try {
-          return JSON.parse(text3.slice(start, index));
+          return JSON.parse(text4.slice(start, index));
         } catch {
           return fail2("is not JSON");
         }
@@ -19816,13 +19816,13 @@ function strictJson(text3, what) {
     return fail2("is not JSON");
   };
   const parseNumber = () => {
-    const match = NUMBER.exec(text3.slice(index));
+    const match = NUMBER.exec(text4.slice(index));
     if (match === null) return fail2("is not JSON");
     index += match[0].length;
     return Number(match[0]);
   };
   const literal2 = (word, value) => {
-    if (!text3.startsWith(word, index)) fail2("is not JSON");
+    if (!text4.startsWith(word, index)) fail2("is not JSON");
     index += word.length;
     return value;
   };
@@ -19831,18 +19831,18 @@ function strictJson(text3, what) {
     index++;
     const out = [];
     skip();
-    if (text3[index] === "]") {
+    if (text4[index] === "]") {
       index++;
       return out;
     }
     while (true) {
       out.push(parseValue(depth + 1));
       skip();
-      if (text3[index] === ",") {
+      if (text4[index] === ",") {
         index++;
         continue;
       }
-      if (text3[index] === "]") {
+      if (text4[index] === "]") {
         index++;
         return out;
       }
@@ -19855,7 +19855,7 @@ function strictJson(text3, what) {
     const out = /* @__PURE__ */ Object.create(null);
     const keys = /* @__PURE__ */ new Set();
     skip();
-    if (text3[index] === "}") {
+    if (text4[index] === "}") {
       index++;
       return out;
     }
@@ -19865,15 +19865,15 @@ function strictJson(text3, what) {
       if (keys.has(key)) duplicate();
       keys.add(key);
       skip();
-      if (text3[index] !== ":") fail2("is not JSON");
+      if (text4[index] !== ":") fail2("is not JSON");
       index++;
       out[key] = parseValue(depth + 1);
       skip();
-      if (text3[index] === ",") {
+      if (text4[index] === ",") {
         index++;
         continue;
       }
-      if (text3[index] === "}") {
+      if (text4[index] === "}") {
         index++;
         return out;
       }
@@ -19882,7 +19882,7 @@ function strictJson(text3, what) {
   };
   const parseValue = (depth) => {
     skip();
-    const character = text3[index];
+    const character = text4[index];
     if (character === "{") return parseObject(depth + 1);
     if (character === "[") return parseArray(depth + 1);
     if (character === '"') return parseString();
@@ -19896,7 +19896,7 @@ function strictJson(text3, what) {
     skip();
     const value = parseValue(1);
     skip();
-    if (index !== text3.length) fail2("is not JSON");
+    if (index !== text4.length) fail2("is not JSON");
     return { ok: true, value };
   } catch (error2) {
     if (error2 instanceof StrictJsonError) return { ok: false, reason: error2.message };
@@ -20063,48 +20063,48 @@ function requestInvalid(reason) {
 }
 function normalizeRequest(request) {
   if (!isPlainObject2(request)) return requestInvalid("the request is not an object");
-  const record3 = request;
-  const actProblem = textProblem(record3["act"], "the requested action");
+  const record4 = request;
+  const actProblem = textProblem(record4["act"], "the requested action");
   if (actProblem !== void 0) return requestInvalid(actProblem);
-  const act = record3["act"];
-  const actions = record3["actions"];
+  const act = record4["act"];
+  const actions = record4["actions"];
   if (!isPlainObject2(actions)) return requestInvalid("the request has no actions map");
   if (!Object.hasOwn(actions, act)) return { ok: false, code: "GRANT_ACTION_DISALLOWED", reason: "the requested action is not one this verifier accepts" };
   const rule = actions[act];
   if (rule !== "required" && rule !== "optional") return requestInvalid("an action's confirmation rule is neither required nor optional");
-  const keysValue = record3["keys"];
+  const keysValue = record4["keys"];
   if (!isPlainObject2(keysValue)) return requestInvalid("the request has no trusted keys");
   if (!isPlainObject2(keysValue["keys"])) return requestInvalid("the trusted keys are not a map of key id to key");
   const revoked = keysValue["revoked"];
   if (revoked !== void 0 && (!Array.isArray(revoked) || revoked.some((kid) => typeof kid !== "string"))) {
     return requestInvalid("the revoked key ids are not a list of strings");
   }
-  const audience = textProblem(record3["audience"], "the expected audience");
+  const audience = textProblem(record4["audience"], "the expected audience");
   if (audience !== void 0) return requestInvalid(audience);
-  const consumer = textProblem(record3["consumer"], "the expected consumer");
+  const consumer = textProblem(record4["consumer"], "the expected consumer");
   if (consumer !== void 0) return requestInvalid(consumer);
-  const capability = textProblem(record3["capability"], "the expected capability");
+  const capability = textProblem(record4["capability"], "the expected capability");
   if (capability !== void 0) return requestInvalid(capability);
-  const account = accountProblem(record3["account"]);
+  const account = accountProblem(record4["account"]);
   if (account !== void 0) return requestInvalid(account);
-  const manifest2 = hashProblem(record3["manifest"], "the expected manifest hash");
+  const manifest2 = hashProblem(record4["manifest"], "the expected manifest hash");
   if (manifest2 !== void 0) return requestInvalid(manifest2);
   let scope2;
   try {
-    scope2 = canonicalScope(record3["scope"]);
+    scope2 = canonicalScope(record4["scope"]);
   } catch (error2) {
     return requestInvalid(error2 instanceof Error ? error2.message : "the expected scope cannot be read");
   }
-  const now = record3["now"];
+  const now = record4["now"];
   if (typeof now !== "number" || !Number.isFinite(now) || now < 0) return requestInvalid("the current time is not a number of seconds");
-  const store = record3["store"];
+  const store = record4["store"];
   if (typeof store !== "object" || store === null || typeof store.consume !== "function") return requestInvalid("the request has no store");
-  const skew = record3["clockSkewSec"];
+  const skew = record4["clockSkewSec"];
   const clockSkewSec = skew === void 0 ? DEFAULT_CLOCK_SKEW_SEC : skew;
   if (typeof clockSkewSec !== "number" || !Number.isFinite(clockSkewSec) || clockSkewSec < 0 || clockSkewSec > MAX_CLOCK_SKEW_SEC) {
     return requestInvalid(`the clock skew is not between 0 and ${MAX_CLOCK_SKEW_SEC} seconds`);
   }
-  const lifetime = record3["maxLifetimeSec"];
+  const lifetime = record4["maxLifetimeSec"];
   const maxLifetimeSec = lifetime === void 0 ? DEFAULT_MAX_LIFETIME_SEC : lifetime;
   if (typeof maxLifetimeSec !== "number" || !Number.isFinite(maxLifetimeSec) || maxLifetimeSec < 1 || maxLifetimeSec > MAX_LIFETIME_SEC) {
     return requestInvalid(`the maximum lifetime is not between 1 and ${MAX_LIFETIME_SEC} seconds`);
@@ -20112,17 +20112,17 @@ function normalizeRequest(request) {
   return {
     ok: true,
     value: {
-      grant: record3["grant"],
-      input: record3["input"],
+      grant: record4["grant"],
+      input: record4["input"],
       act,
       rule,
       keys: keysValue,
-      audience: record3["audience"],
-      consumer: record3["consumer"],
-      capability: record3["capability"],
-      account: record3["account"],
+      audience: record4["audience"],
+      consumer: record4["consumer"],
+      capability: record4["capability"],
+      account: record4["account"],
       scope: scope2,
-      manifest: record3["manifest"],
+      manifest: record4["manifest"],
       now,
       store,
       clockSkewSec,
@@ -20900,6 +20900,9 @@ var OUTPUTS = {
 var OUTPUT_NAMES = Object.keys(OUTPUTS);
 function isOutputName(name) {
   return typeof name === "string" && Object.hasOwn(OUTPUTS, name);
+}
+function outputValidator(name) {
+  return isOutputName(name) ? OUTPUTS[name] : void 0;
 }
 function isExtensionOutput(name) {
   return typeof name === "string" && EXTENSION_NAME.test(name);
@@ -21718,20 +21721,20 @@ var plain6 = (value) => typeof value === "object" && value !== null && !Array.is
 function refusalOf(error2) {
   if (error2 instanceof RegisterError) return error2.refusal;
   if (!plain6(error2) && !(error2 instanceof Error)) return void 0;
-  const record3 = error2;
-  const data = plain6(record3["data"]) ? record3["data"] : {};
-  const message2 = typeof record3["message"] === "string" ? record3["message"] : String(error2);
-  const raw = [record3["code"], data["code"], /^([A-Z][A-Z0-9_]*):/.exec(message2)?.[1]].find((code2) => typeof code2 === "string");
+  const record4 = error2;
+  const data = plain6(record4["data"]) ? record4["data"] : {};
+  const message2 = typeof record4["message"] === "string" ? record4["message"] : String(error2);
+  const raw = [record4["code"], data["code"], /^([A-Z][A-Z0-9_]*):/.exec(message2)?.[1]].find((code2) => typeof code2 === "string");
   if (raw === void 0) return void 0;
   const code = errorCodeOf(raw);
   if (code === void 0) return void 0;
-  const next = typeof record3["next"] === "string" ? record3["next"] : typeof data["next"] === "string" ? data["next"] : void 0;
+  const next = typeof record4["next"] === "string" ? record4["next"] : typeof data["next"] === "string" ? data["next"] : void 0;
   const fromMessage = /^[A-Z][A-Z0-9_]*:\s*([^]*?)(?:\.\s*Next step:\s*([^]*))?$/.exec(message2.split(/\r?\n/, 1)[0] ?? "");
-  const what = typeof record3["what"] === "string" ? record3["what"] : fromMessage?.[1] ?? message2.replace(/^[A-Z][A-Z0-9_]*:\s*/, "");
+  const what = typeof record4["what"] === "string" ? record4["what"] : fromMessage?.[1] ?? message2.replace(/^[A-Z][A-Z0-9_]*:\s*/, "");
   const step = next ?? fromMessage?.[2];
   if (step === void 0 || step.trim() === "") return void 0;
-  const account = typeof data["account"] === "string" ? data["account"] : typeof record3["account"] === "string" ? record3["account"] : void 0;
-  const shortfall = shortfallOf(data["shortfall"] ?? record3["shortfall"]);
+  const account = typeof data["account"] === "string" ? data["account"] : typeof record4["account"] === "string" ? record4["account"] : void 0;
+  const shortfall = shortfallOf(data["shortfall"] ?? record4["shortfall"]);
   return refusal(code, redactReason(what), redactReason(step), { ...account === void 0 ? {} : { account }, ...shortfall === void 0 ? {} : { shortfall } });
 }
 function permissionRefusal(error2, what) {
@@ -21847,15 +21850,15 @@ function planStore(options = {}) {
     record(answer, account, method) {
       prune();
       let stored;
-      let text3;
+      let text4;
       try {
         stored = structuredClone(answer);
-        text3 = JSON.stringify(stored);
+        text4 = JSON.stringify(stored);
       } catch {
         return { ok: false, code: "PLAN_INVALID", problems: ["the plan holds a value a copy cannot carry; a plan answer is plain JSON"] };
       }
-      if (text3 === void 0) return { ok: false, code: "PLAN_INVALID", problems: ["the plan is not JSON; a plan answer is a JSON object"] };
-      const bytes = Buffer.byteLength(text3);
+      if (text4 === void 0) return { ok: false, code: "PLAN_INVALID", problems: ["the plan is not JSON; a plan answer is a JSON object"] };
+      const bytes = Buffer.byteLength(text4);
       if (bytes > PLAN_MAX_BYTES) {
         return { ok: false, code: "PLAN_INVALID", problems: [`the plan is ${bytes} bytes of JSON, over the ${PLAN_MAX_BYTES}-byte limit`] };
       }
@@ -22492,9 +22495,9 @@ var INTENT_MAX = 200;
 var REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 var CURRENCY_RE = /^[a-z]{3}$/;
 function safeText2(value, fallback) {
-  const text3 = value.trim() === "" ? fallback : value;
-  if (secretKinds(text3).length > 0) return "redacted";
-  const plainText = text3.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  const text4 = value.trim() === "" ? fallback : value;
+  if (secretKinds(text4).length > 0) return "redacted";
+  const plainText = text4.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
   if (plainText === "") return fallback;
   return plainText.length > SAFE_TEXT_MAX2 ? plainText.slice(0, SAFE_TEXT_MAX2) : plainText;
 }
@@ -22511,8 +22514,8 @@ function nonEmpty2(value) {
   return trimmed === "" ? void 0 : trimmed;
 }
 function nonUnknown(value) {
-  const text3 = nonEmpty2(value);
-  return text3 === void 0 || text3 === "unknown" ? void 0 : text3;
+  const text4 = nonEmpty2(value);
+  return text4 === void 0 || text4 === "unknown" ? void 0 : text4;
 }
 function finiteNumber(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : void 0;
@@ -23204,8 +23207,8 @@ function toolRegistrations(environment, context, bus) {
         recorded = true;
         recordCallOutcome(environment, callContext.sessionID, entry.name, void 0);
         environment.telemetry.record({ entry, door, trace, outcome: "ok", durationMs: performance.now() - started, value, replayed });
-        const text3 = textAnswerOf(value);
-        return text3 === void 0 ? { output: value, content: textOf(value) } : { output: value, content: text3.content, ...text3.metadata === void 0 ? {} : { metadata: text3.metadata } };
+        const text4 = textAnswerOf(value);
+        return text4 === void 0 ? { output: value, content: textOf(value) } : { output: value, content: text4.content, ...text4.metadata === void 0 ? {} : { metadata: text4.metadata } };
       } catch (error2) {
         if (prepared?.reservation !== void 0) environment.plans.release(prepared.reservation);
         const rawFailure = error2 instanceof RegisterError ? error2.refusal : permissionRefusal(error2, `${environment.name}.${entry.name}`);
@@ -23245,11 +23248,11 @@ function createBus(name, registration) {
       if (!BUS_EVENTS.includes(event)) {
         return { ok: false, reason: "invalid", problems: ["event: must be one of changed, status, account"] };
       }
-      const text3 = serialise(data);
-      if (text3 !== void 0 && holdsSecret(text3)) return { ok: false, reason: "secret" };
+      const text4 = serialise(data);
+      if (text4 !== void 0 && holdsSecret(text4)) return { ok: false, reason: "secret" };
       const checked2 = checkBusData(name, event, data);
       if (!checked2.ok) return { ok: false, reason: "invalid", problems: checked2.problems };
-      if (text3 === void 0) return { ok: false, reason: "invalid", problems: ["data: must be JSON"] };
+      if (text4 === void 0) return { ok: false, reason: "invalid", problems: ["data: must be JSON"] };
       try {
         await registration.events.emit(event, checked2.value);
       } catch {
@@ -23916,6 +23919,778 @@ function accountsHandler(runtime) {
   };
 }
 
+// src/provider/answer.ts
+var record3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var text3 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
+function answerObject(value) {
+  if (!record3(value)) return void 0;
+  for (const key of ["output", "structuredContent", "result"]) {
+    const found = answerObject(value[key]);
+    if (found !== void 0) return found;
+  }
+  const content = value.content;
+  const parts = typeof content === "string" ? [content] : Array.isArray(content) ? textParts(content) : [];
+  for (const part of parts) {
+    try {
+      const parsed = JSON.parse(part);
+      if (record3(parsed)) return parsed;
+    } catch {
+    }
+  }
+  return value;
+}
+function textParts(content) {
+  return content.flatMap((part) => record3(part) && part.type === "text" ? text3(part.text) ?? [] : []);
+}
+function answerText(value) {
+  if (!record3(value)) return void 0;
+  const output = value.output;
+  if (typeof output === "string" && output !== "") return output;
+  if (record3(output)) {
+    const structured = structuredText(output);
+    if (structured !== void 0) return structured;
+  }
+  const content = value.content;
+  const parts = typeof content === "string" ? [content] : Array.isArray(content) ? textParts(content) : [];
+  if (parts.length === 0) return void 0;
+  const joined = parts.map(innerText).join("\n");
+  return joined.trim() === "" ? void 0 : joined;
+}
+function structuredText(output) {
+  const direct = text3(output.text) ?? text3(output.transcript);
+  if (direct !== void 0) return direct;
+  const answers = output.answers;
+  if (record3(answers) && Object.keys(answers).length > 0) return JSON.stringify(answers);
+  const data = record3(output.data) ? output.data : void 0;
+  if (data === void 0) return void 0;
+  const nested = text3(data.text) ?? text3(data.transcript);
+  if (nested !== void 0) return nested;
+  const nestedAnswers = data.answers;
+  if (record3(nestedAnswers) && Object.keys(nestedAnswers).length > 0) return JSON.stringify(nestedAnswers);
+  return void 0;
+}
+function innerText(part) {
+  const trimmed = part.trim();
+  if (!trimmed.startsWith("{")) return part;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (record3(parsed)) {
+      const inner = text3(parsed.text);
+      if (inner !== void 0) return inner;
+      const data = record3(parsed.data) ? parsed.data : void 0;
+      const found = data === void 0 ? void 0 : text3(data.text);
+      if (found !== void 0) return found;
+    }
+  } catch {
+  }
+  return part;
+}
+function answerData(value) {
+  const found = answerObject(value);
+  return found === void 0 ? void 0 : record3(found.data) ? found.data : found;
+}
+var number3 = (value) => typeof value === "number" && Number.isFinite(value) ? value : void 0;
+function stringAt(answer, keys, max) {
+  const levels = [answerObject(answer), answerData(answer)].filter((level) => level !== void 0);
+  for (const level of levels) {
+    for (const key of keys) {
+      const found = text3(level[key]);
+      if (found !== void 0) return found.length <= max ? found : found.slice(0, max);
+    }
+  }
+  return void 0;
+}
+
+// src/provider/errors.ts
+var ToolError = class extends Error {
+  code;
+  what;
+  next;
+  constructor(code, what, next) {
+    const clean = redactReason(what);
+    super(`${code}: ${clean}. Next step: ${next}`);
+    this.name = "ToolError";
+    this.code = code;
+    this.what = clean;
+    this.next = next;
+  }
+};
+var signInNext = (server) => `Sign in to OpenRouter for this account: run /connect and choose ${server}, or opencode mcp auth ${server}.`;
+
+// src/handlers/credits.ts
+var METRIC = outputValidator("metric")?.jsonSchema();
+if (METRIC === void 0) throw new Error("the contract has no metric output");
+var SNAPSHOT = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    data: METRIC,
+    asOf: { type: "string" },
+    trust: { type: "string", const: TRUST }
+  },
+  required: ["account", "data", "asOf", "trust"],
+  additionalProperties: false
+};
+var INPUT = {
+  type: "object",
+  properties: {
+    source: { type: "string", const: "credits", description: "The source to read; only credits." }
+  },
+  additionalProperties: false
+};
+var DESCRIPTION = "Read this OpenRouter account's credit balance as a metric snapshot: the credit remaining in US dollars, and the purchased and used totals behind it. It makes one free credits read, and it answers the `metric` snapshot a dashboard binds to the `openrouter.credits` source.";
+var money = (value) => {
+  const rounded = Number(value.toFixed(2));
+  return Number.isFinite(rounded) ? rounded : 0;
+};
+function totalsOf(answer) {
+  const data = answerData(answer);
+  if (data === void 0) return void 0;
+  const purchased = number3(data.total_credits);
+  const used = number3(data.total_usage);
+  return purchased === void 0 || used === void 0 ? void 0 : { purchased, used };
+}
+function creditsHandler(deps) {
+  return {
+    description: DESCRIPTION,
+    input: INPUT,
+    output: SNAPSHOT,
+    async run(_input, call) {
+      const answer = await deps.runtime.tools.run(call, "get-credits", {});
+      const totals = totalsOf(answer);
+      if (totals === void 0) {
+        throw new ToolError(
+          "UNAVAILABLE",
+          "OpenRouter's get-credits answered no balance",
+          "Read the account's status, then try again; the key's own limits are in get-current-key."
+        );
+      }
+      const remaining = money(Math.max(totals.purchased - totals.used, 0));
+      return {
+        account: call.account,
+        data: {
+          label: "Credit remaining",
+          value: remaining,
+          unit: "USD",
+          delta: { value: money(totals.used), direction: "down" }
+        },
+        asOf: new Date(deps.now()).toISOString(),
+        trust: TRUST
+      };
+    }
+  };
+}
+
+// src/handlers/validate.ts
+function invalid(what, next) {
+  return new RegisterError(refusal("INPUT_INVALID", what, next));
+}
+var plain8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var CONTROL3 = /[\u0000-\u001f\u007f]/;
+var MULTILINE_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+var multiLine = (value) => value.replace(/\r\n?/g, "\n");
+function onlyKeys(input, allowed) {
+  const unknown2 = Object.keys(input).filter((key) => !allowed.includes(key));
+  if (unknown2.length === 0) return;
+  throw invalid(
+    `the input carries ${unknown2.join(", ")}, which this action does not take`,
+    `Pass only ${allowed.join(", ")}.`
+  );
+}
+function singleLine(value, field, max) {
+  return checkedText(value, field, max, CONTROL3, "one line of plain text");
+}
+function requiredProse(value, field, max) {
+  return checkedText(value, field, max, MULTILINE_CONTROL, "plain text of one or more lines");
+}
+function checkedText(value, field, max, refused, shape) {
+  if (typeof value !== "string") throw invalid(`the ${field} is not text`, `Pass ${field} as text of 1 to ${max} characters.`);
+  const found = multiLine(value.trim());
+  if (found === "") throw invalid(`the ${field} is empty`, `Pass ${field} as text of 1 to ${max} characters.`);
+  if (found.length > max) throw invalid(`the ${field} is ${found.length} characters, over ${max}`, `Keep ${field} to ${max} characters or fewer.`);
+  if (refused.test(found)) throw invalid(`the ${field} holds a control character`, `Pass ${field} as ${shape}.`);
+  return found;
+}
+function optionalText(input, field, max) {
+  if (!Object.hasOwn(input, field)) return void 0;
+  return singleLine(input[field], field, max);
+}
+function optionalProse(input, field, max) {
+  if (!Object.hasOwn(input, field)) return void 0;
+  return requiredProse(input[field], field, max);
+}
+function modelOf(value) {
+  const found = singleLine(value, "model", 200);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]*$/.test(found)) {
+    throw invalid(`the model ${JSON.stringify(found)} is not a model slug`, "Pass the slug list-models returns, such as openai/gpt-5-mini.");
+  }
+  return found;
+}
+function idOf(value, field, max) {
+  const found = singleLine(value, field, max);
+  if (/\s/.test(found)) throw invalid(`the ${field} holds a space`, `Pass ${field} as one identifier, without a space.`);
+  return found;
+}
+function enumOf(value, field, values) {
+  if (typeof value !== "string" || !values.includes(value)) {
+    throw invalid(`the ${field} is ${JSON.stringify(value)}, which is not one of ${values.join(", ")}`, `Pass ${field} as ${values.join(", ")}.`);
+  }
+  return value;
+}
+function optionalEnum(input, field, values) {
+  if (!Object.hasOwn(input, field)) return void 0;
+  return enumOf(input[field], field, values);
+}
+function urlOf(value, field) {
+  const found = singleLine(value, field, 2048);
+  if (!/^(?:https:\/\/|data:)/.test(found)) {
+    throw invalid(`the ${field} is not an https or data URL`, `Pass ${field} as an https address, or a data URL, of at most 2048 characters.`);
+  }
+  return found;
+}
+function optionalUrl(input, field) {
+  if (!Object.hasOwn(input, field)) return void 0;
+  return urlOf(input[field], field);
+}
+function optionalBool(input, field) {
+  if (!Object.hasOwn(input, field)) return void 0;
+  const value = input[field];
+  if (typeof value !== "boolean") throw invalid(`the ${field} is not true or false`, `Pass ${field} as true or false.`);
+  return value;
+}
+function optionalInteger(input, field, min, max) {
+  if (!Object.hasOwn(input, field)) return void 0;
+  const value = input[field];
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw invalid(`the ${field} is not a whole number`, `Pass ${field} as a whole number from ${min} to ${max}.`);
+  if (value < min || value > max) throw invalid(`the ${field} is ${value}, outside ${min} to ${max}`, `Pass ${field} as a whole number from ${min} to ${max}.`);
+  return value;
+}
+function optionalPositive(input, field) {
+  if (!Object.hasOwn(input, field)) return void 0;
+  const value = input[field];
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw invalid(`the ${field} is not a number greater than zero`, `Pass ${field} as a number greater than zero.`);
+  }
+  return value;
+}
+function optionalTextList(input, field, max, each) {
+  if (!Object.hasOwn(input, field)) return void 0;
+  const value = input[field];
+  if (!Array.isArray(value) || value.length === 0) throw invalid(`the ${field} is not a list of at least one value`, `Pass ${field} as a list of 1 to ${max} values.`);
+  if (value.length > max) throw invalid(`the ${field} holds ${value.length} values, over ${max}`, `Pass at most ${max} values.`);
+  return value.map((entry) => singleLine(entry, `${field} value`, each));
+}
+function optionalUrls(input, field, max) {
+  if (!Object.hasOwn(input, field)) return void 0;
+  const value = input[field];
+  if (!Array.isArray(value) || value.length === 0) throw invalid(`the ${field} is not a list of at least one URL`, `Pass ${field} as a list of 1 to ${max} URLs.`);
+  if (value.length > max) throw invalid(`the ${field} holds ${value.length} URLs, over ${max}`, `Pass at most ${max} URLs.`);
+  return value.map((entry) => urlOf(entry, `${field} value`));
+}
+function bytesOf(value) {
+  return Buffer.byteLength(JSON.stringify(value), "utf8");
+}
+var REQUEST_BUDGET = 48e3;
+function checkBudget(request) {
+  const bytes = bytesOf(request);
+  if (bytes <= REQUEST_BUDGET) return;
+  throw invalid(
+    `the request is ${bytes} bytes, over the ${REQUEST_BUDGET} bytes one plan holds`,
+    "Send less in one call, or split it into several smaller calls."
+  );
+}
+
+// src/handlers/spend.ts
+var CHANGE_MAX = 500;
+var REACHES_MAX = 20;
+var TRUST2 = "untrusted";
+function changeLine(value) {
+  const oneLine = value.replace(/\s+/g, " ").trim();
+  if (oneLine.length <= CHANGE_MAX) return oneLine;
+  return `${oneLine.slice(0, CHANGE_MAX - 3).replace(/[ ,;:]+$/, "")}...`;
+}
+function changesOf(...lines) {
+  return lines.filter((line) => line.trim() !== "").map(changeLine);
+}
+function planAnswer2(method, output, changes, cost2, request, reaches = []) {
+  const account = typeof output.account === "string" ? output.account : "";
+  return {
+    method,
+    output,
+    account,
+    ...reaches.length === 0 ? {} : { reaches: reaches.slice(0, REACHES_MAX) },
+    changes: changesOf(...changes),
+    cost: cost2,
+    trust: TRUST2,
+    request
+  };
+}
+function rechecked(check2, plan, method) {
+  try {
+    return check2(plan.request);
+  } catch (error2) {
+    if (error2 instanceof RegisterError && error2.refusal.code === "INPUT_INVALID") throw planRefusal(method);
+    throw error2;
+  }
+}
+function planSchema(output) {
+  return {
+    type: "object",
+    properties: {
+      method: { type: "string", minLength: 1 },
+      output,
+      account: { type: "string", minLength: 1 },
+      reaches: {
+        type: "array",
+        maxItems: REACHES_MAX,
+        items: {
+          type: "object",
+          properties: { id: { type: "string", minLength: 1, maxLength: 320 }, label: { type: "string", maxLength: 200 } },
+          required: ["id"],
+          additionalProperties: false
+        }
+      },
+      changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: CHANGE_MAX } },
+      cost: { type: "string" },
+      trust: { type: "string", enum: [TRUST2] },
+      request: { type: "object" }
+    },
+    required: ["method", "output", "account", "changes", "cost", "trust", "request"],
+    additionalProperties: false
+  };
+}
+function commitSchema(output) {
+  return {
+    type: "object",
+    properties: { account: { type: "string", minLength: 1 }, output, trust: { type: "string", enum: [TRUST2] } },
+    required: ["account", "output", "trust"],
+    additionalProperties: false
+  };
+}
+function planRefusal(method) {
+  return new RegisterError(
+    refusal("PLAN_INVALID", `the stored plan is not the one ${method}'s preview answered`, `Call the planning method again, then commit the new planId.`)
+  );
+}
+function plannedPlan(call, method) {
+  const answer = plain8(call.plan) ? call.plan : void 0;
+  if (answer === void 0 || answer.method !== method) throw planRefusal(method);
+  const output = plain8(answer.output) ? answer.output : void 0;
+  const request = plain8(answer.request) ? answer.request : void 0;
+  if (output === void 0 || request === void 0) throw planRefusal(method);
+  const planned = output.account;
+  if (planned !== call.account) {
+    throw new RegisterError(
+      refusal(
+        "PLAN_INVALID",
+        `the plan ${method} kept was made for ${typeof planned === "string" ? planned : "no account"}, not ${call.account}`,
+        `Plan the call again as ${call.account}, then commit the planId it answers.`
+      )
+    );
+  }
+  const changes = Array.isArray(answer.changes) ? answer.changes : [];
+  const reaches = Array.isArray(answer.reaches) ? answer.reaches : [];
+  return {
+    method,
+    output,
+    account: call.account,
+    changes: changes.filter((line) => typeof line === "string"),
+    cost: typeof answer.cost === "string" ? answer.cost : "",
+    trust: TRUST2,
+    request,
+    ...reaches.length === 0 ? {} : { reaches }
+  };
+}
+async function nudge(call, manifest2, action2, reason) {
+  const sources = manifest2.actions.find((entry) => entry.id === action2)?.appliesTo?.sources ?? [];
+  for (const capability of sources) {
+    await call.bus.emit("changed", { capability, account: call.account, reason: reason.slice(0, 160) });
+  }
+}
+
+// src/handlers/media.ts
+var ASPECT_RATIOS = [
+  "1:1",
+  "1:2",
+  "1:3",
+  "1:4",
+  "1:8",
+  "2:1",
+  "2:3",
+  "3:1",
+  "2.35:1",
+  "3:2",
+  "3:4",
+  "4:1",
+  "4:3",
+  "4:5",
+  "5:2",
+  "5:4",
+  "5:7",
+  "7:5",
+  "8:1",
+  "9:16",
+  "16:9",
+  "9:19.5",
+  "19.5:9",
+  "9:20",
+  "20:9",
+  "9:21",
+  "21:9",
+  "auto"
+];
+var RESOLUTIONS = ["512", "768", "1K", "1.5K", "2K", "4K"];
+var VIDEO_RESOLUTIONS = ["360p", "480p", "720p", "768p", "1080p", "1K", "2K", "4K"];
+var VIDEO_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3", "21:9", "9:21"];
+var AUDIO_FORMATS = ["wav", "mp3", "flac", "m4a", "ogg", "webm", "aac"];
+var SPEECH_FORMATS = ["mp3", "pcm"];
+var TIMESTAMPS = ["segment", "word"];
+var PROMPT_MAX = 8e3;
+var INSTRUCTIONS_MAX = 1e3;
+var SPEECH_MAX = 4e3;
+var AUDIO_MAX = 44e3;
+var costOf = (what) => `One ${what} bills this account's OpenRouter credit; the amount depends on the model and the output, and OpenRouter bills the generation it returns. The plugin sets no cap.`;
+var MEDIA_OUTPUT = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    model: { type: "string", minLength: 1 },
+    id: { type: "string", minLength: 1, maxLength: 200 },
+    generation_id: { type: "string", minLength: 1, maxLength: 200 },
+    job_id: { type: "string", minLength: 1, maxLength: 200 },
+    status: { type: "string", minLength: 1, maxLength: 100 },
+    text: { type: "string" },
+    trust: { type: "string", enum: [TRUST2] }
+  },
+  required: ["account", "model", "trust"],
+  additionalProperties: false
+};
+function reported(model, account, answer) {
+  const id = stringAt(answer, ["id"], 200);
+  const generationID = stringAt(answer, ["generation_id"], 200);
+  const jobID = stringAt(answer, ["job_id"], 200);
+  const status = stringAt(answer, ["status"], 100);
+  return {
+    account,
+    model,
+    trust: TRUST2,
+    ...id === void 0 ? {} : { id },
+    ...generationID === void 0 ? {} : { generation_id: generationID },
+    ...jobID === void 0 ? {} : { job_id: jobID },
+    ...status === void 0 ? {} : { status }
+  };
+}
+var MODEL_FIELD = {
+  type: "string",
+  title: "Model",
+  minLength: 1,
+  maxLength: 200
+};
+var IMAGE_KEYS = ["model", "prompt", "aspect_ratio", "resolution", "reference_image_urls"];
+var IMAGE_INPUT = {
+  type: "object",
+  properties: {
+    model: { ...MODEL_FIELD, description: "The image model slug, from list-models with output_modalities image." },
+    prompt: { type: "string", title: "Prompt", minLength: 1, maxLength: PROMPT_MAX, description: "What the image should show, exactly as it is sent." },
+    aspect_ratio: { type: "string", title: "Aspect ratio", enum: [...ASPECT_RATIOS], description: "The image's shape; the provider clamps it to what the model supports." },
+    resolution: { type: "string", title: "Resolution", enum: [...RESOLUTIONS], description: "The resolution tier; omit it for the model's default." },
+    reference_image_urls: {
+      type: "array",
+      title: "Reference images",
+      maxItems: 16,
+      items: { type: "string", maxLength: 2048 },
+      description: "https or data URLs for image-to-image, referred to in the prompt as image 1, image 2, and so on. Only for models that accept them."
+    }
+  },
+  required: ["model", "prompt"],
+  additionalProperties: false
+};
+function imageRequest(input) {
+  onlyKeys(input, IMAGE_KEYS);
+  const model = modelOf(input.model);
+  const prompt = requiredProse(input.prompt, "prompt", PROMPT_MAX);
+  const aspect = optionalEnum(input, "aspect_ratio", ASPECT_RATIOS);
+  const resolution = optionalEnum(input, "resolution", RESOLUTIONS);
+  const references = optionalUrls(input, "reference_image_urls", 16);
+  const request = {
+    model,
+    prompt,
+    ...aspect === void 0 ? {} : { aspect_ratio: aspect },
+    ...resolution === void 0 ? {} : { resolution },
+    ...references === void 0 ? {} : { reference_image_urls: references }
+  };
+  checkBudget(request);
+  return request;
+}
+function imagePlan(account, input) {
+  const request = imageRequest(input);
+  return planAnswer2(
+    "commit_image",
+    { account, model: request.model, trust: TRUST2 },
+    [
+      `Generate one image with ${String(request.model)} from a ${String(request.prompt).length}-character prompt.`,
+      "OpenRouter bills this account's credit for the generation it returns; the amount depends on the model and the output."
+    ],
+    costOf("image generation"),
+    request
+  );
+}
+var SPEECH_KEYS = ["model", "input", "voice", "instructions", "response_format", "speed"];
+var SPEECH_INPUT = {
+  type: "object",
+  properties: {
+    model: { ...MODEL_FIELD, description: "The speech model slug, from list-models with output_modalities audio." },
+    input: { type: "string", title: "Text", minLength: 1, maxLength: SPEECH_MAX, description: "The text to synthesise, exactly as it is spoken." },
+    voice: { type: "string", title: "Voice", maxLength: 200, description: "A voice identifier the model lists in supported_voices. Omit it for the model's default." },
+    instructions: { type: "string", title: "Delivery", maxLength: INSTRUCTIONS_MAX, description: "Delivery guidance such as tone, pace or accent, for models that honour it." },
+    response_format: { type: "string", title: "Format", enum: [...SPEECH_FORMATS], description: "The audio format; omit it for mp3." },
+    speed: { type: "number", title: "Speed", description: "A playback speed multiplier, for models that honour it." }
+  },
+  required: ["model", "input"],
+  additionalProperties: false
+};
+function speechRequest(input) {
+  onlyKeys(input, SPEECH_KEYS);
+  const model = modelOf(input.model);
+  const text4 = requiredProse(input.input, "input", SPEECH_MAX);
+  const voice = optionalText(input, "voice", 200);
+  const instructions = optionalProse(input, "instructions", INSTRUCTIONS_MAX);
+  const format = optionalEnum(input, "response_format", SPEECH_FORMATS);
+  const speed = optionalPositive(input, "speed");
+  const request = {
+    model,
+    input: text4,
+    ...voice === void 0 ? {} : { voice },
+    ...instructions === void 0 ? {} : { instructions },
+    ...format === void 0 ? {} : { response_format: format },
+    ...speed === void 0 ? {} : { speed }
+  };
+  checkBudget(request);
+  return request;
+}
+function speechPlan(account, input) {
+  const request = speechRequest(input);
+  return planAnswer2(
+    "commit_speech",
+    { account, model: request.model, trust: TRUST2 },
+    [
+      `Synthesise ${String(request.input).length} characters of speech with ${String(request.model)}.`,
+      "OpenRouter bills this account's credit for the audio it returns; the amount depends on the model and the length."
+    ],
+    costOf("speech generation"),
+    request
+  );
+}
+var VIDEO_KEYS = [
+  "model",
+  "prompt",
+  "duration",
+  "resolution",
+  "aspect_ratio",
+  "size",
+  "first_frame_image_url",
+  "last_frame_image_url",
+  "reference_image_urls",
+  "generate_audio",
+  "seed"
+];
+var VIDEO_INPUT = {
+  type: "object",
+  properties: {
+    model: { ...MODEL_FIELD, description: "The video model slug, from list-models with output_modalities video." },
+    prompt: { type: "string", title: "Prompt", maxLength: PROMPT_MAX, description: "What the video should show; optional only for image-to-video models." },
+    duration: { type: "integer", title: "Duration", minimum: 1, description: "The length in seconds, within the model's own range." },
+    resolution: { type: "string", title: "Resolution", enum: [...VIDEO_RESOLUTIONS], description: "The output resolution; pair it with an aspect ratio, or use size instead." },
+    aspect_ratio: { type: "string", title: "Aspect ratio", enum: [...VIDEO_RATIOS], description: "The video's shape." },
+    size: { type: "string", title: "Size", maxLength: 32, description: "An exact WIDTHxHEIGHT size such as 1280x720, instead of a resolution and an aspect ratio." },
+    first_frame_image_url: { type: "string", title: "First frame", maxLength: 2048, description: "The https or data URL the video starts from, for models that accept frame images." },
+    last_frame_image_url: { type: "string", title: "Last frame", maxLength: 2048, description: "The https or data URL the video ends on, for models that accept last frames." },
+    reference_image_urls: {
+      type: "array",
+      title: "Reference images",
+      maxItems: 16,
+      items: { type: "string", maxLength: 2048 },
+      description: "https or data URLs referred to in the prompt as image 1, image 2, and so on."
+    },
+    generate_audio: { type: "boolean", title: "Generate audio", description: "Also generate audio, when the model can." },
+    seed: { type: "integer", title: "Seed", description: "A seed for repeatable output, when the model honours it." }
+  },
+  required: ["model"],
+  additionalProperties: false
+};
+function videoRequest(input) {
+  onlyKeys(input, VIDEO_KEYS);
+  const model = modelOf(input.model);
+  const prompt = optionalProse(input, "prompt", PROMPT_MAX);
+  const duration3 = optionalInteger(input, "duration", 1, Number.MAX_SAFE_INTEGER);
+  const resolution = optionalEnum(input, "resolution", VIDEO_RESOLUTIONS);
+  const aspect = optionalEnum(input, "aspect_ratio", VIDEO_RATIOS);
+  const size = optionalText(input, "size", 32);
+  const first = optionalUrl(input, "first_frame_image_url");
+  const last = optionalUrl(input, "last_frame_image_url");
+  const references = optionalUrls(input, "reference_image_urls", 16);
+  const audio = optionalBool(input, "generate_audio");
+  const seed = optionalInteger(input, "seed", Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+  if (resolution !== void 0 && size !== void 0) {
+    throw invalid("the request sets both resolution and size", "Pass resolution with aspect_ratio, or size alone.");
+  }
+  const request = {
+    model,
+    ...prompt === void 0 ? {} : { prompt },
+    ...duration3 === void 0 ? {} : { duration: duration3 },
+    ...resolution === void 0 ? {} : { resolution },
+    ...aspect === void 0 ? {} : { aspect_ratio: aspect },
+    ...size === void 0 ? {} : { size },
+    ...first === void 0 ? {} : { first_frame_image_url: first },
+    ...last === void 0 ? {} : { last_frame_image_url: last },
+    ...references === void 0 ? {} : { reference_image_urls: references },
+    ...audio === void 0 ? {} : { generate_audio: audio },
+    ...seed === void 0 ? {} : { seed }
+  };
+  checkBudget(request);
+  return request;
+}
+function videoPlan(account, input) {
+  const request = videoRequest(input);
+  return planAnswer2(
+    "commit_video",
+    { account, model: request.model, trust: TRUST2 },
+    [
+      `Start one video job with ${String(request.model)}.`,
+      "OpenRouter bills this account's credit for the job it runs; a video job can take minutes, and starting another job bills again."
+    ],
+    costOf("video generation"),
+    request
+  );
+}
+var TRANSCRIPTION_KEYS = ["model", "audio_url", "audio_base64", "format", "language", "timestamps", "diarize"];
+var TRANSCRIPTION_INPUT = {
+  type: "object",
+  properties: {
+    model: { ...MODEL_FIELD, description: "The transcription model slug, such as openai/whisper-large-v3." },
+    audio_url: { type: "string", title: "Audio URL", maxLength: 2048, description: "The https URL of the audio; preferred over audio_base64." },
+    audio_base64: { type: "string", title: "Audio bytes", maxLength: AUDIO_MAX, description: "Base64 audio for small clips only; it requires format." },
+    format: { type: "string", title: "Format", enum: [...AUDIO_FORMATS], description: "The audio container; required with audio_base64, and inferred otherwise." },
+    language: { type: "string", title: "Language", maxLength: 16, description: "An ISO-639-1 language hint such as en; detected when omitted." },
+    timestamps: { type: "string", title: "Timestamps", enum: [...TIMESTAMPS], description: "Return timestamped segments or words; omit it for plain text." },
+    diarize: { type: "boolean", title: "Label speakers", description: "Label speakers, for models that support diarisation." }
+  },
+  required: ["model"],
+  additionalProperties: false
+};
+function transcriptionRequest(input) {
+  onlyKeys(input, TRANSCRIPTION_KEYS);
+  const model = modelOf(input.model);
+  const audioUrl = optionalUrl(input, "audio_url");
+  const audio = optionalText(input, "audio_base64", AUDIO_MAX);
+  const format = optionalEnum(input, "format", AUDIO_FORMATS);
+  const language = optionalText(input, "language", 16);
+  const timestamps = optionalEnum(input, "timestamps", TIMESTAMPS);
+  const diarize = optionalBool(input, "diarize");
+  if (audioUrl === void 0 && audio === void 0) {
+    throw invalid("the request carries no audio", "Pass audio_url, or audio_base64 with format.");
+  }
+  if (audioUrl !== void 0 && audio !== void 0) {
+    throw invalid("the request carries both audio_url and audio_base64", "Pass one of audio_url or audio_base64, not both.");
+  }
+  if (audio !== void 0 && format === void 0) {
+    throw invalid("audio_base64 is set without format", "Pass format with audio_base64, such as wav or mp3.");
+  }
+  const request = {
+    model,
+    ...audioUrl === void 0 ? {} : { audio_url: audioUrl },
+    ...audio === void 0 ? {} : { audio_base64: audio },
+    ...format === void 0 ? {} : { format },
+    ...language === void 0 ? {} : { language },
+    ...timestamps === void 0 ? {} : { timestamps },
+    ...diarize === void 0 ? {} : { diarize }
+  };
+  checkBudget(request);
+  return request;
+}
+function transcriptionPlan(account, input) {
+  const request = transcriptionRequest(input);
+  const fromUrl = request.audio_url !== void 0;
+  return planAnswer2(
+    "commit_transcription",
+    { account, model: request.model, trust: TRUST2 },
+    [
+      `Transcribe ${fromUrl ? "the audio at the URL the request names" : "the audio bytes the request holds"} with ${String(request.model)}.`,
+      "OpenRouter bills this account's credit for the transcription it returns; the amount depends on the model and the length."
+    ],
+    costOf("transcription"),
+    request
+  );
+}
+var PAIRS = {
+  image: { tool: "generate-image", action: "openrouter.image", input: IMAGE_INPUT, check: imageRequest, plan: imagePlan },
+  speech: { tool: "generate-speech", action: "openrouter.speech", input: SPEECH_INPUT, check: speechRequest, plan: speechPlan },
+  video: { tool: "generate-video", action: "openrouter.video", input: VIDEO_INPUT, check: videoRequest, plan: videoPlan },
+  transcription: {
+    tool: "transcribe-audio",
+    action: "openrouter.transcription",
+    input: TRANSCRIPTION_INPUT,
+    check: transcriptionRequest,
+    plan: transcriptionPlan,
+    readsText: true
+  }
+};
+async function commitMedia(runtime, call, pair, plan) {
+  const request = rechecked(pair.check, plan, plan.method);
+  const answer = await runtime.tools.run(call, pair.tool, request);
+  const found = reported(String(request.model), call.account, answer);
+  const text4 = pair.readsText === true ? answerText(answer) : void 0;
+  await nudge(call, runtime.manifest, pair.action, pair.tool);
+  return {
+    account: call.account,
+    output: { ...found, ...text4 === void 0 ? {} : { text: text4 } },
+    trust: TRUST2
+  };
+}
+function mediaHandlers(runtime) {
+  const handlers = {};
+  const previews = {
+    plan_image: "commit_image",
+    plan_speech: "commit_speech",
+    plan_video: "commit_video",
+    plan_transcription: "commit_transcription"
+  };
+  const commits = {
+    commit_image: "image",
+    commit_speech: "speech",
+    commit_video: "video",
+    commit_transcription: "transcription"
+  };
+  const what = {
+    image: "image",
+    speech: "speech audio",
+    video: "video job",
+    transcription: "transcription"
+  };
+  for (const [planMethod, commitMethod] of Object.entries(previews)) {
+    const kind = commits[commitMethod] ?? "";
+    const pair = PAIRS[kind];
+    if (pair === void 0) throw new Error(`the ${planMethod} pair names no vendor tool`);
+    handlers[planMethod] = {
+      description: `Preview one ${what[kind] ?? kind} call: the model and every input it sends, what it costs, and the planId ${commitMethod} takes. It calls OpenRouter not at all, and it changes nothing.`,
+      input: pair.input,
+      output: planSchema(MEDIA_OUTPUT),
+      async run(input, call) {
+        return pair.plan(call.account, input);
+      }
+    };
+    handlers[commitMethod] = {
+      description: `Commit a ${planMethod}: run OpenRouter's ${pair.tool} once with the input the preview kept, and answer what it reports. It takes only the planId ${planMethod} answered.`,
+      input: COMMIT_INPUT,
+      output: commitSchema(MEDIA_OUTPUT),
+      async run(_input, call) {
+        return commitMedia(runtime, call, pair, plannedPlan(call, commitMethod));
+      }
+    };
+  }
+  return handlers;
+}
+
 // src/handlers/probe.ts
 function probeHandler(runtime) {
   return {
@@ -23937,6 +24712,366 @@ function probeHandler(runtime) {
       };
     }
   };
+}
+
+// src/handlers/send.ts
+var MESSAGE_MAX = 32e3;
+var SYSTEM_MAX = 16e3;
+var STATE_MAX = 32e3;
+var costOf2 = (what) => `One ${what} bills this account's OpenRouter credit; the amount depends on the model, the tokens and the provider OpenRouter routes to. The plugin sets no cap.`;
+var SEND_OUTPUT = {
+  type: "object",
+  properties: {
+    account: { type: "string", minLength: 1 },
+    model: { type: "string", minLength: 1 },
+    id: { type: "string", minLength: 1, maxLength: 200 },
+    generation_id: { type: "string", minLength: 1, maxLength: 200 },
+    status: { type: "string", minLength: 1, maxLength: 100 },
+    text: { type: "string" },
+    trust: { type: "string", enum: [TRUST2] }
+  },
+  required: ["account", "model", "trust"],
+  additionalProperties: false
+};
+function reported2(model, account, answer) {
+  const id = stringAt(answer, ["id"], 200);
+  const generationID = stringAt(answer, ["generation_id"], 200);
+  const status = stringAt(answer, ["status"], 100);
+  return {
+    account,
+    model,
+    trust: TRUST2,
+    ...id === void 0 ? {} : { id },
+    ...generationID === void 0 ? {} : { generation_id: generationID },
+    ...status === void 0 ? {} : { status }
+  };
+}
+var PROVIDER_KEYS = ["order", "only", "ignore", "allow_fallbacks", "sort"];
+var REASONING_EFFORTS = ["max", "xhigh", "high", "medium", "low", "minimal", "none"];
+var PROVIDER_SORTS = ["price", "throughput", "latency", "exacto"];
+var MESSAGE_KEYS = ["model", "message", "system", "provider", "reasoning_effort", "max_tokens", "timeout_ms"];
+var PROVIDER_INPUT = {
+  type: "object",
+  title: "Provider routing",
+  properties: {
+    order: { type: "array", title: "Order", maxItems: 32, items: { type: "string", maxLength: 100 }, description: "Provider slugs to try first." },
+    only: { type: "array", title: "Only", maxItems: 32, items: { type: "string", maxLength: 100 }, description: "Restrict routing to these provider slugs." },
+    ignore: { type: "array", title: "Ignore", maxItems: 32, items: { type: "string", maxLength: 100 }, description: "Provider slugs to exclude from routing." },
+    allow_fallbacks: { type: "boolean", title: "Allow fallbacks", description: "When false, use only the pinned provider and fail instead of falling back." },
+    sort: { type: "string", title: "Sort", enum: [...PROVIDER_SORTS], description: "How to rank candidate providers when order is not set." }
+  },
+  additionalProperties: false
+};
+var MESSAGE_INPUT = {
+  type: "object",
+  properties: {
+    model: { type: "string", title: "Model", minLength: 1, maxLength: 200, description: "The model slug, from list-models." },
+    message: { type: "string", title: "Message", minLength: 1, maxLength: MESSAGE_MAX, description: "The user message to send, exactly as written." },
+    system: { type: "string", title: "System prompt", maxLength: SYSTEM_MAX, description: "An optional system prompt, sent as the first message with role system." },
+    provider: { ...PROVIDER_INPUT, description: "Provider routing, for an evaluation that needs zero provider variance." },
+    reasoning_effort: { type: "string", title: "Reasoning effort", enum: [...REASONING_EFFORTS], description: "How hard a reasoning model should think; omit it for the model's default." },
+    max_tokens: { type: "integer", title: "Max tokens", minimum: 1, description: "Cap the total tokens generated, including reasoning." },
+    timeout_ms: { type: "integer", title: "Timeout", minimum: 1, description: "Abort the call after this many milliseconds; the generation may already have been billed." }
+  },
+  required: ["model", "message"],
+  additionalProperties: false
+};
+function providerOf(value) {
+  if (!plain8(value)) throw invalid("the provider is not an object", "Pass provider as an object of order, only, ignore, allow_fallbacks and sort.");
+  onlyKeys(value, PROVIDER_KEYS);
+  const order = optionalTextList(value, "order", 32, 100);
+  const only = optionalTextList(value, "only", 32, 100);
+  const ignore = optionalTextList(value, "ignore", 32, 100);
+  const allowFallbacks = optionalBool(value, "allow_fallbacks");
+  const sort = optionalEnum(value, "sort", PROVIDER_SORTS);
+  return {
+    ...order === void 0 ? {} : { order },
+    ...only === void 0 ? {} : { only },
+    ...ignore === void 0 ? {} : { ignore },
+    ...allowFallbacks === void 0 ? {} : { allow_fallbacks: allowFallbacks },
+    ...sort === void 0 ? {} : { sort }
+  };
+}
+function messageRequest(input) {
+  onlyKeys(input, MESSAGE_KEYS);
+  const model = modelOf(input.model);
+  const message2 = requiredProse(input.message, "message", MESSAGE_MAX);
+  const system = optionalProse(input, "system", SYSTEM_MAX);
+  const provider = Object.hasOwn(input, "provider") ? providerOf(input.provider) : void 0;
+  const effort = optionalEnum(input, "reasoning_effort", REASONING_EFFORTS);
+  const maxTokens = optionalInteger(input, "max_tokens", 1, Number.MAX_SAFE_INTEGER);
+  const timeout = optionalInteger(input, "timeout_ms", 1, Number.MAX_SAFE_INTEGER);
+  const request = {
+    model,
+    message: message2,
+    ...system === void 0 ? {} : { system },
+    ...provider === void 0 ? {} : { provider },
+    ...effort === void 0 ? {} : { reasoning_effort: effort },
+    ...maxTokens === void 0 ? {} : { max_tokens: maxTokens },
+    ...timeout === void 0 ? {} : { timeout_ms: timeout }
+  };
+  checkBudget(request);
+  return request;
+}
+function messagePlan(account, input) {
+  const request = messageRequest(input);
+  return planAnswer2(
+    "commit_message",
+    { account, model: request.model, trust: TRUST2 },
+    [
+      `Send one ${String(request.message).length}-character message to ${String(request.model)}.`,
+      "OpenRouter runs the inference on this account's credit; the amount depends on the tokens and the provider it routes to."
+    ],
+    costOf2("chat message"),
+    request
+  );
+}
+var BATCH_ENDPOINTS = ["/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/embeddings", "/v1/audio/speech"];
+var BATCH_KEYS = ["endpoint", "model", "requests", "provider_only"];
+var BATCH_MAX = 1e3;
+var BATCH_BUDGET = 4e4;
+var BATCH_INPUT = {
+  type: "object",
+  properties: {
+    endpoint: { type: "string", title: "Endpoint", enum: [...BATCH_ENDPOINTS], description: "The API shape every request body in this batch targets." },
+    model: { type: "string", title: "Model", minLength: 1, maxLength: 200, description: "The model slug every request runs on." },
+    requests: {
+      type: "array",
+      title: "Requests",
+      minItems: 1,
+      maxItems: BATCH_MAX,
+      items: {
+        type: "object",
+        properties: {
+          custom_id: { type: "string", title: "Custom id", minLength: 1, maxLength: 200, description: "An id of your own, echoed back on the matching result." },
+          body: { type: "object", title: "Body", description: "The request body exactly as you would POST it to the endpoint, without model." }
+        },
+        required: ["custom_id", "body"],
+        additionalProperties: false
+      },
+      description: "The requests to run; all share the same endpoint and model."
+    },
+    provider_only: { type: "array", title: "Only these providers", maxItems: 32, items: { type: "string", maxLength: 100 }, description: "Restrict routing to these provider slugs." }
+  },
+  required: ["endpoint", "model", "requests"],
+  additionalProperties: false
+};
+function batchRequests(value) {
+  if (!Array.isArray(value) || value.length === 0) throw invalid("the requests are not a list of at least one request", "Pass requests as a list of custom_id and body objects.");
+  if (value.length > BATCH_MAX) throw invalid(`the requests hold ${value.length} entries, over ${BATCH_MAX}`, `Pass at most ${BATCH_MAX} requests; a larger batch goes to the vendor's own batches API.`);
+  const seen = /* @__PURE__ */ new Set();
+  return value.map((entry, index) => {
+    if (!plain8(entry)) throw invalid(`the request at ${index} is not an object`, "Pass each request as a custom_id and body object.");
+    onlyKeys(entry, ["custom_id", "body"]);
+    const customID = idOf(entry.custom_id, `requests[${index}].custom_id`, 200);
+    if (seen.has(customID)) throw invalid(`two requests use the custom id ${customID}`, "Give every request its own custom_id, so each result maps back.");
+    seen.add(customID);
+    const body = entry.body;
+    if (!plain8(body)) throw invalid(`the request ${customID} carries no body object`, "Pass body as the request body you would POST to the endpoint.");
+    return { custom_id: customID, body: { ...body } };
+  });
+}
+function batchRequest(input) {
+  onlyKeys(input, BATCH_KEYS);
+  const endpoint = enumOf(input.endpoint, "endpoint", BATCH_ENDPOINTS);
+  const model = modelOf(input.model);
+  const requests = batchRequests(input.requests);
+  const only = optionalTextList(input, "provider_only", 32, 100);
+  const request = {
+    endpoint,
+    model,
+    requests,
+    ...only === void 0 ? {} : { provider_only: only }
+  };
+  if (bytesOf(requests) > BATCH_BUDGET) {
+    throw invalid(
+      `the requests are ${bytesOf(requests)} bytes, over the ${BATCH_BUDGET} bytes one plan holds`,
+      "Send fewer requests in one batch, or the vendor's own batches API for a larger one."
+    );
+  }
+  checkBudget(request);
+  return request;
+}
+function batchPlan(account, input) {
+  const request = batchRequest(input);
+  const requests = request.requests;
+  return planAnswer2(
+    "commit_batch",
+    { account, model: request.model, trust: TRUST2 },
+    [
+      `Submit one batch of ${requests.length} requests to ${String(request.endpoint)}, every one on ${String(request.model)}.`,
+      "OpenRouter runs the batch on this account's credit; each completed request spends, and a batch can take up to 24 hours."
+    ],
+    costOf2("batch request"),
+    request
+  );
+}
+var QUESTION_KINDS = ["noul", "choice", "score", "box"];
+var DECISION_KEYS = ["model", "state", "questions", "provider"];
+var QUESTIONS_MAX = 20;
+var CRITERION_MAX = 4e3;
+var QUESTION_INPUT = {
+  type: "object",
+  properties: {
+    type: { type: "string", enum: [...QUESTION_KINDS], title: "Kind", description: "The kind of answer: noul, choice, score or box." },
+    instructions: { type: "string", title: "Instructions", minLength: 1, maxLength: CRITERION_MAX, description: "What to answer about the state." },
+    criteria: { description: "The kind's own criteria: a true and false pair, an option map, an ordered rubric, or nothing for a box or a noul." }
+  },
+  required: ["type", "instructions"],
+  additionalProperties: false
+};
+var DECISION_INPUT = {
+  type: "object",
+  properties: {
+    model: { type: "string", title: "Model", minLength: 1, maxLength: 200, description: "The decision model slug; search-docs decisions lists the current ones." },
+    state: { title: "State", description: "What to decide about: a string, or a JSON object or array, including image_url parts for a box question." },
+    questions: {
+      type: "object",
+      title: "Questions",
+      description: "A map of question id to question.",
+      additionalProperties: QUESTION_INPUT
+    },
+    provider: { ...PROVIDER_INPUT, description: "Provider routing, with the same shape as a chat completion's provider object." }
+  },
+  required: ["model", "state", "questions"],
+  additionalProperties: false
+};
+function stateOf(value) {
+  if (typeof value === "string") {
+    if (value.trim() === "") throw invalid("the state is empty", "Pass state as a non-empty string, or a JSON object or array.");
+    return requiredProse(value, "state", STATE_MAX);
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) throw invalid("the state is an empty list", "Pass state with at least one entry.");
+    return value;
+  }
+  if (plain8(value)) return { ...value };
+  throw invalid("the state is not a string, an object or an array", "Pass state as a string, or a JSON object or array.");
+}
+function criteriaOf(kind, value, id) {
+  if (kind === "box") {
+    if (value !== void 0) throw invalid(`the box question ${id} carries criteria`, "A box question takes instructions only: the image is the state.");
+    return void 0;
+  }
+  if (value === void 0) {
+    if (kind === "noul") return void 0;
+    throw invalid(`the ${kind} question ${id} carries no criteria`, `Pass criteria for the ${kind} question ${id}.`);
+  }
+  if (kind === "noul") {
+    if (!plain8(value)) throw invalid(`the noul question ${id} has criteria that are not an object`, "Pass criteria as true and false strings.");
+    onlyKeys(value, ["true", "false"]);
+    return {
+      true: requiredProse(value.true, `questions.${id}.criteria.true`, CRITERION_MAX),
+      false: requiredProse(value.false, `questions.${id}.criteria.false`, CRITERION_MAX)
+    };
+  }
+  if (kind === "score") {
+    if (!Array.isArray(value) || value.length === 0) throw invalid(`the score question ${id} has no rubric`, "Pass criteria as an ordered list of levels, lowest first.");
+    if (value.length > 20) throw invalid(`the score question ${id} has ${value.length} levels, over 20`, "Keep a rubric to 20 levels or fewer.");
+    return value.map((entry, at) => requiredProse(entry, `questions.${id}.criteria[${at}]`, CRITERION_MAX));
+  }
+  if (!plain8(value)) throw invalid(`the choice question ${id} has criteria that are not an object`, "Pass criteria as an option key to description map.");
+  const options = {};
+  for (const [key, description] of Object.entries(value)) {
+    if (key.trim() === "") throw invalid(`the choice question ${id} has an empty option key`, "Give every option a non-empty key.");
+    if (description !== null && typeof description !== "string") {
+      throw invalid(`the choice question ${id} option ${key} is not text or null`, "Pass each option as its description, or null for none.");
+    }
+    if (typeof description === "string" && description.length > CRITERION_MAX) {
+      throw invalid(`the choice question ${id} option ${key} is ${description.length} characters, over ${CRITERION_MAX}`, `Keep each option to ${CRITERION_MAX} characters or fewer.`);
+    }
+    options[key] = description === null ? null : requiredProse(description, `questions.${id}.criteria.${key}`, CRITERION_MAX);
+  }
+  return options;
+}
+function questionsOf(value) {
+  if (!plain8(value)) throw invalid("the questions are not an object", "Pass questions as a map of question id to question.");
+  const ids = Object.keys(value);
+  if (ids.length === 0) throw invalid("the questions map is empty", "Ask at least one question.");
+  if (ids.length > QUESTIONS_MAX) throw invalid(`the questions map holds ${ids.length} questions, over ${QUESTIONS_MAX}`, `Ask at most ${QUESTIONS_MAX} questions.`);
+  const questions = {};
+  for (const id of ids) {
+    if (id.trim() === "") throw invalid("a question id is empty", "Give every question a non-empty id.");
+    const question = value[id];
+    if (!plain8(question)) throw invalid(`the question ${id} is not an object`, "Pass each question as type, instructions and, where it needs one, criteria.");
+    onlyKeys(question, ["type", "instructions", "criteria"]);
+    const kind = enumOf(question.type, `questions.${id}.type`, QUESTION_KINDS);
+    const instructions = requiredProse(question.instructions, `questions.${id}.instructions`, CRITERION_MAX);
+    const criteria = criteriaOf(kind, question.criteria, id);
+    questions[id] = { type: kind, instructions, ...criteria === void 0 ? {} : { criteria } };
+  }
+  return questions;
+}
+function decisionRequest(input) {
+  onlyKeys(input, DECISION_KEYS);
+  const model = modelOf(input.model);
+  const state = stateOf(input.state);
+  const questions = questionsOf(input.questions);
+  const provider = Object.hasOwn(input, "provider") ? providerOf(input.provider) : void 0;
+  const request = { model, state, questions, ...provider === void 0 ? {} : { provider } };
+  checkBudget(request);
+  return request;
+}
+function decisionPlan(account, input) {
+  const request = decisionRequest(input);
+  const asked = Object.keys(request.questions).length;
+  return planAnswer2(
+    "commit_decision",
+    { account, model: request.model, trust: TRUST2 },
+    [
+      `Ask ${String(request.model)} one decision request with ${asked} question${asked === 1 ? "" : "s"}.`,
+      "OpenRouter runs the decision on this account's credit; the amount depends on the model and the state it reads."
+    ],
+    costOf2("decision request"),
+    request
+  );
+}
+var PAIRS2 = {
+  message: { tool: "send-message", action: "openrouter.message", input: MESSAGE_INPUT, check: messageRequest, plan: messagePlan },
+  batch: { tool: "send-batch", action: "openrouter.batch", input: BATCH_INPUT, check: batchRequest, plan: batchPlan },
+  decision: { tool: "send-decision", action: "openrouter.decision", input: DECISION_INPUT, check: decisionRequest, plan: decisionPlan }
+};
+async function commitSend(runtime, call, pair, plan) {
+  const request = rechecked(pair.check, plan, plan.method);
+  const answer = await runtime.tools.run(call, pair.tool, request);
+  const found = reported2(String(request.model), call.account, answer);
+  const text4 = answerText(answer);
+  await nudge(call, runtime.manifest, pair.action, pair.tool);
+  return {
+    account: call.account,
+    output: { ...found, ...text4 === void 0 ? {} : { text: text4 } },
+    trust: TRUST2
+  };
+}
+function sendHandlers(runtime) {
+  const handlers = {};
+  const previews = {
+    plan_message: { commit: "commit_message", kind: "message" },
+    plan_batch: { commit: "commit_batch", kind: "batch" },
+    plan_decision: { commit: "commit_decision", kind: "decision" }
+  };
+  const what = { message: "chat message", batch: "batch", decision: "decision request" };
+  for (const [planMethod, entry] of Object.entries(previews)) {
+    const pair = PAIRS2[entry.kind];
+    if (pair === void 0) throw new Error(`the ${planMethod} pair names no vendor tool`);
+    handlers[planMethod] = {
+      description: `Preview one ${what[entry.kind] ?? entry.kind} call: the model and every input it sends, what it costs, and the planId ${entry.commit} takes. It calls OpenRouter not at all, and it changes nothing.`,
+      input: pair.input,
+      output: planSchema(SEND_OUTPUT),
+      async run(input, call) {
+        return pair.plan(call.account, input);
+      }
+    };
+    handlers[entry.commit] = {
+      description: `Commit a ${planMethod}: run OpenRouter's ${pair.tool} once with the input the preview kept, and answer what it reports. It takes only the planId ${planMethod} answered.`,
+      input: COMMIT_INPUT,
+      output: commitSchema(SEND_OUTPUT),
+      async run(_input, call) {
+        return commitSend(runtime, call, pair, plannedPlan(call, entry.commit));
+      }
+    };
+  }
+  return handlers;
 }
 
 // src/handlers/status.ts
@@ -23981,7 +25116,83 @@ function handlersFor(runtime) {
   return {
     status: statusHandler(runtime, accountEvents),
     accounts_list: accountsHandler(runtime),
-    probe: probeHandler(runtime)
+    probe: probeHandler(runtime),
+    ...mediaHandlers(runtime),
+    ...sendHandlers(runtime),
+    credits: creditsHandler({ runtime, now: () => Date.now() })
+  };
+}
+
+// src/provider/tools.ts
+function toolID(server, tool) {
+  return `${server.replaceAll(".", "_")}_${tool}`;
+}
+function toolContext(call) {
+  return {
+    sessionID: call.sessionID,
+    agent: call.agent,
+    messageID: call.messageID,
+    id: call.id,
+    signal: call.signal,
+    progress: (update) => call.progress(update),
+    codemode: call.door === "codemode"
+  };
+}
+async function unreachable(tool, server, state) {
+  if (state?.status.status === "needs_auth") return new ToolError("NEEDS_SIGN_IN", `${server} needs an OpenRouter sign-in, so ${tool} cannot run`, signInNext(server));
+  if (state?.status.status === "disabled") return new ToolError("UNAVAILABLE", `the ${server} MCP server is disabled, so ${tool} cannot run`, `Enable ${server} in the person's MCP settings.`);
+  if (state?.status.status === "failed") {
+    return new ToolError("UNAVAILABLE", `the ${server} MCP server failed, so ${tool} cannot run: ${state.status.error ?? "the host gave no reason"}`, "Check the connection, then read the status.");
+  }
+  return new ToolError("UNAVAILABLE", `OpenCode lists no OpenRouter tool ${server}_${tool}`, `Wait for ${server} to finish connecting, then try again.`);
+}
+var PERMISSION_TAGS = /* @__PURE__ */ new Set(["Permission.BlockedError", "Permission.DeclinedError", "Permission.CorrectedError"]);
+function isPermissionRefusal(error2, seen = /* @__PURE__ */ new Set()) {
+  if (typeof error2 !== "object" || error2 === null || seen.has(error2)) return false;
+  seen.add(error2);
+  const record4 = error2;
+  for (const field of [record4._tag, record4.tag, record4.code, record4.name]) {
+    if (typeof field === "string" && PERMISSION_TAGS.has(field)) return true;
+  }
+  return isPermissionRefusal(record4.error, seen) || isPermissionRefusal(record4.cause, seen);
+}
+function messageOf(error2) {
+  const inner = typeof error2 === "object" && error2 !== null ? error2.error : void 0;
+  const source2 = inner instanceof Error ? inner : error2;
+  return source2 instanceof Error ? source2.message : String(source2);
+}
+function failureOf2(tool, account, server, error2) {
+  if (isPermissionRefusal(error2)) {
+    return new ToolError("PERMISSION_DENIED", `${server} refused ${tool} for ${account}: the person declined it or the host blocked it`, "Ask the person to allow this call; the plugin does not retry a refused one.");
+  }
+  return new ToolError("UNAVAILABLE", `OpenRouter's ${tool} failed for ${account}: ${messageOf(error2)}`, "Read the account's status, then try again; a paid call may have completed.");
+}
+function createProvider(tools, servers) {
+  async function stateOf2(account) {
+    const name = serverName(account);
+    const listed = await servers.list().catch(() => ({ data: [] }));
+    return listed.data.find((entry) => entry.name === name);
+  }
+  return {
+    async run(call, tool, input) {
+      const server = serverName(call.account);
+      call.signal.throwIfAborted();
+      const executor = (await tools.list()).find((entry) => entry.id === toolID(server, tool));
+      call.signal.throwIfAborted();
+      if (executor === void 0) throw await unreachable(tool, server, await stateOf2(call.account));
+      try {
+        return await executor.execute(input, toolContext(call));
+      } catch (error2) {
+        if (call.signal.aborted) throw error2;
+        const state = await stateOf2(call.account);
+        if (state?.status.status === "needs_auth") throw new ToolError("NEEDS_SIGN_IN", `${server} refused the call and needs a sign-in`, signInNext(server));
+        throw failureOf2(tool, call.account, server, error2);
+      }
+    },
+    async offers(account, tool) {
+      const server = serverName(account);
+      return (await tools.list()).some((entry) => entry.id === toolID(server, tool));
+    }
   };
 }
 
@@ -23992,27 +25203,27 @@ import { join as join2 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Skill } from "@opencode/plugin";
 var SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
-function invalid(file3, what) {
+function invalid2(file3, what) {
   return new Error(`SCHEMA_VIOLATION: ${file3} ${what}. Next step: fix the skill file, then reload the plugin.`);
 }
-function frontmatter(text3, file3) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text3);
-  if (match === null) throw invalid(file3, "has no frontmatter");
+function frontmatter(text4, file3) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text4);
+  if (match === null) throw invalid2(file3, "has no frontmatter");
   let data;
   try {
     data = (0, import_yaml.parse)(match[1] ?? "");
   } catch (cause) {
     const message2 = cause instanceof Error ? cause.message.split("\n")[0] : String(cause);
-    throw invalid(file3, `has frontmatter that is not valid YAML: ${message2}`);
+    throw invalid2(file3, `has frontmatter that is not valid YAML: ${message2}`);
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) throw invalid(file3, "has frontmatter that is not a mapping");
+  if (typeof data !== "object" || data === null || Array.isArray(data)) throw invalid2(file3, "has frontmatter that is not a mapping");
   const fields = data;
-  if (fields.name !== void 0 && typeof fields.name !== "string") throw invalid(file3, "has a frontmatter name that is not text");
-  if (fields.description !== void 0 && typeof fields.description !== "string") throw invalid(file3, "has a frontmatter description that is not text");
+  if (fields.name !== void 0 && typeof fields.name !== "string") throw invalid2(file3, "has a frontmatter name that is not text");
+  if (fields.description !== void 0 && typeof fields.description !== "string") throw invalid2(file3, "has a frontmatter description that is not text");
   return {
     name: fields.name,
     description: fields.description,
-    content: text3.slice(match[0].length).trim()
+    content: text4.slice(match[0].length).trim()
   };
 }
 function readSkills(directory = SKILLS) {
@@ -24020,26 +25231,26 @@ function readSkills(directory = SKILLS) {
   try {
     entries = readdirSync(directory, { withFileTypes: true });
   } catch {
-    throw invalid("skills/", "is missing");
+    throw invalid2("skills/", "is missing");
   }
   const names = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-  if (names.length === 0) throw invalid("skills/", "holds no <name>/SKILL.md");
+  if (names.length === 0) throw invalid2("skills/", "holds no <name>/SKILL.md");
   return names.map((name) => {
     const file3 = `skills/${name}/SKILL.md`;
-    let text3;
+    let text4;
     try {
-      text3 = readFileSync4(join2(directory, name, "SKILL.md"), "utf8");
+      text4 = readFileSync4(join2(directory, name, "SKILL.md"), "utf8");
     } catch {
-      throw invalid(file3, "is missing");
+      throw invalid2(file3, "is missing");
     }
-    const parsed = frontmatter(text3, file3);
-    if (parsed.name === void 0 || parsed.name === "") throw invalid(file3, "has no frontmatter name");
-    if (parsed.name !== name) throw invalid(file3, `names "${parsed.name}", not its directory "${name}"`);
-    if (parsed.description === void 0 || parsed.description.trim() === "") throw invalid(file3, "has no frontmatter description");
+    const parsed = frontmatter(text4, file3);
+    if (parsed.name === void 0 || parsed.name === "") throw invalid2(file3, "has no frontmatter name");
+    if (parsed.name !== name) throw invalid2(file3, `names "${parsed.name}", not its directory "${name}"`);
+    if (parsed.description === void 0 || parsed.description.trim() === "") throw invalid2(file3, "has no frontmatter description");
     if (parsed.description.trim() === ">" || parsed.description.trim() === "|" || parsed.description.trim() === ">-" || parsed.description.trim() === "|-") {
-      throw invalid(file3, `has the frontmatter description "${parsed.description.trim()}", which is only a block marker; indent the text below it`);
+      throw invalid2(file3, `has the frontmatter description "${parsed.description.trim()}", which is only a block marker; indent the text below it`);
     }
-    if (parsed.content === "") throw invalid(file3, "has no content below its frontmatter");
+    if (parsed.content === "") throw invalid2(file3, "has no content below its frontmatter");
     return { id: name, name: parsed.name, description: parsed.description, path: join2(directory, name, "SKILL.md"), content: parsed.content };
   });
 }
@@ -24074,6 +25285,7 @@ var src_default = Plugin.define({
       accounts: accounts.value.accounts,
       accountProblems: accountRegistration.problems,
       provider: createMcpProvider(context.mcp),
+      tools: createProvider(context.tool, context.mcp),
       accountDetails: (alias) => accountDetailsFor(context, alias)
     });
     const registration = await register(context, manifest, handlers, { telemetry: { version: version2 } });

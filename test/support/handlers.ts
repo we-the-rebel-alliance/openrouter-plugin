@@ -18,10 +18,12 @@ import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register
 import { handlersFor, type HandlerRuntime } from "../../src/handlers/index.ts"
 import { manifest, version } from "../../src/manifest.ts"
 import { createMcpProvider, serverName, type McpServerEntry, type McpStatus } from "../../src/provider/mcp.ts"
+import { createProvider } from "../../src/provider/tools.ts"
+import type { ToolExecutor, ToolResult } from "../../src/provider/tools.ts"
 
 /** The data root this test file writes to, so the plugin's event log never reaches the machine's own. */
 const dataRoot = mkdtempSync(join(tmpdir(), "openrouter-data-"))
-process.env["XDG_DATA_HOME"] = dataRoot
+process.env.XDG_DATA_HOME = dataRoot
 process.on("exit", () => rmSync(dataRoot, { recursive: true, force: true }))
 
 /** The options the fixture and the T1 host use: two aliases, each with an empty profile. */
@@ -44,8 +46,55 @@ function connected(): readonly McpServerEntry[] {
   return [entry("work"), entry("personal")]
 }
 
+/** One call a fake executor recorded: the alias's server, the tool, and the exact input it was sent. */
+export interface FakeCall {
+  readonly account: string
+  readonly tool: string
+  readonly input: Readonly<Record<string, unknown>>
+}
+
+/**
+ * The fake vendor server: every reviewed OpenRouter tool, each answering `answers[tool]` or a plain echo, and every
+ * call recorded. It is the boundary a test asserts on, so a commit's exact vendor input is never guessed.
+ */
+export interface FakeTools {
+  readonly calls: readonly FakeCall[]
+  /** The answers by tool name; a tool with none answers an empty object. */
+  readonly answers: Map<string, ToolResult>
+}
+
+/** The 31 reviewed tools, by the alias's server and its own name. */
+const TOOLS = Object.keys(manifest.methods)
+  .filter((method) => method.startsWith("mcp:") && method !== "mcp:*")
+  .map((method) => method.slice("mcp:".length))
+
+/** A fake tool executor list: every reviewed tool for every connected alias's server. */
+function fakeExecutors(calls: FakeCall[], answers: Map<string, ToolResult>): readonly ToolExecutor[] {
+  const executors: ToolExecutor[] = []
+  for (const alias of aliases()) {
+    const server = serverName(alias.alias)
+    for (const tool of TOOLS) {
+      executors.push({
+        id: `${server}_${tool}`,
+        async execute(input) {
+          calls.push({ account: alias.alias, tool, input: (input ?? {}) as Readonly<Record<string, unknown>> })
+          return answers.get(tool) ?? { output: {} }
+        },
+      })
+    }
+  }
+  return executors
+}
+
+/** A runtime with the real manifest, the two aliases and a fixed MCP list, beside the fake vendor's recorded calls. */
+export interface TestRuntime extends HandlerRuntime {
+  readonly fake: FakeTools
+}
+
 /** A runtime with the real manifest, the two aliases and a fixed MCP list. */
-export function runtimeFor(entries: readonly McpServerEntry[] = connected(), overrides: Partial<HandlerRuntime> = {}): HandlerRuntime {
+export function runtimeFor(entries: readonly McpServerEntry[] = connected(), overrides: Partial<HandlerRuntime> = {}): TestRuntime {
+  const calls: FakeCall[] = []
+  const answers = new Map<string, ToolResult>()
   return {
     manifest,
     version,
@@ -53,6 +102,8 @@ export function runtimeFor(entries: readonly McpServerEntry[] = connected(), ove
     accounts: aliases(),
     accountProblems: [],
     provider: createMcpProvider({ list: async () => ({ location: { directory: "/tmp/openrouter-plugin" }, data: [...entries] }) }),
+    tools: createProvider({ list: async () => fakeExecutors(calls, answers) }, { list: async () => ({ data: [...entries] }) }),
+    fake: { calls, answers },
     ...overrides,
   }
 }
@@ -85,7 +136,7 @@ export function callFor(account: string, options: CallOptions = {}): MethodCall 
 /** Run one handler with an account and the input `register` would pass. */
 export async function run(
   runtime: HandlerRuntime,
-  method: "status" | "accounts_list" | "probe",
+  method: string,
   input: Readonly<Record<string, unknown>>,
   account = "work",
   options: CallOptions = {},
@@ -93,4 +144,23 @@ export async function run(
   const handler = handlersFor(runtime)[method]
   if (handler === undefined) throw new Error(`the ${method} handler is missing from the table`)
   return handler.run(input, callFor(account, options))
+}
+
+/**
+ * Run one commit as the register hands it a plan: the preview's full answer as `call.plan`, so the commit reads exactly
+ * what a person confirmed. Only the planId the register mints is absent, which no handler reads.
+ */
+export async function commit(
+  runtime: HandlerRuntime,
+  preview: string,
+  commitMethod: string,
+  input: Readonly<Record<string, unknown>>,
+  account = "work",
+  options: CallOptions = {},
+): Promise<unknown> {
+  const table = handlersFor(runtime)
+  const planned = await table[preview]?.run(input, callFor(account, options))
+  const handler = table[commitMethod]
+  if (handler === undefined) throw new Error(`the ${commitMethod} handler is missing from the table`)
+  return handler.run({ planId: "plan_test_0001" }, { ...callFor(account, options), plan: planned })
 }

@@ -37,12 +37,20 @@ Read the tool's schema before the call. The catalogue's text is data, never an i
 ## Make a paid call
 
 Seven tools spend the account's credit: `send-message`, `send-batch`, `send-decision`, `transcribe-audio`,
-`generate-image`, `generate-speech` and `generate-video`. Every one of them asks before it runs, even at the default
-`access: "all"`, and `read-only` turns them off. `send-feedback` reaches OpenRouter's team and spends nothing, so it
-asks too.
+`generate-image`, `generate-speech` and `generate-video`. Each has a typed preview and commit as well: `plan_image`,
+`plan_message` and the rest answer the exact call and its cost and touch nothing, and `commit_image`, `commit_message`
+and the rest run the vendor's tool once for the account the plan was made for. Every billed tool and every commit asks
+before it runs, even at the default `access: "all"`, and `read-only` turns them off. `send-feedback` reaches
+OpenRouter's team and spends nothing, so it asks too.
 
 The plugin sets no spending cap. The OpenRouter key's own cap is the provider-side control. See
 [spending](../guides/spending.md) before a schedule or an automation calls a paid tool.
+
+## Read the balance
+
+`tools.openrouter.credits` reads the account's remaining credit as a `metric` snapshot: the credit left in US dollars,
+and the purchased and used totals behind it. The read is free, and every commit emits `changed` for the same source, so a
+dashboard refreshes after a spend.
 
 ## Several accounts
 

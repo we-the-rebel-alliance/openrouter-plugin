@@ -12,6 +12,7 @@ import { accountDetailsFor, readOpenRouterOptions, registerOpenRouterAccounts } 
 import { handlersFor } from "./handlers/index.ts"
 import { manifest, version } from "./manifest.ts"
 import { createMcpProvider } from "./provider/mcp.ts"
+import { createProvider } from "./provider/tools.ts"
 import { readSkills, registerSkills } from "./skills.ts"
 
 export default Plugin.define({
@@ -35,6 +36,7 @@ export default Plugin.define({
       accounts: accounts.value.accounts,
       accountProblems: accountRegistration.problems,
       provider: createMcpProvider(context.mcp),
+      tools: createProvider(context.tool, context.mcp),
       accountDetails: (alias) => accountDetailsFor(context, alias),
     })
     const registration = await register(context, manifest, handlers, { telemetry: { version } })

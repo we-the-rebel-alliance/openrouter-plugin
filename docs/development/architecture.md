@@ -52,19 +52,24 @@ the contract's `SCHEMA_VIOLATION`. The skill registration is disposed before the
 - `signalOf`, the one mapping from OpenCode's MCP status to a contract signal, and `createMcpProvider`, the live read
   over `ctx.mcp.list()`.
 
+- `src/provider/answer.ts`, which reads a tool result's JSON from its structured output or its text parts, and
+  `src/provider/tools.ts`, which runs one vendor tool through OpenCode's own executor for an alias's server.
+
 There is no network client. The plugin never talks to OpenRouter: the vendor's MCP server owns every call, and the
-plugin only reads OpenCode's local server list.
+plugin only runs the host's own executors and reads OpenCode's local server lists.
 
 ## Contract-backed decisions
 
-- OpenRouter's 31 tools are pass-through `mcp:` methods. The plugin performs no write of its own, so there is no plugin
-  write to emit `changed` for; `capabilities.events` is `{}`.
+- OpenRouter's 31 tools stay pass-through `mcp:` methods: the vendor owns them, and a direct call keeps its own class
+  and `effect: "ask"`.
 - A pass-through `mcp:` method has no handler (the contract's `register` refuses one) and takes no `account` input, so it
-  cannot be a `sources` read or an `actions` preview/commit. `capabilities.sources` and `capabilities.actions` are
-  therefore `[]`. Spend is expressed in each billed tool row's class and `effect: "ask"`, plus the docs and skills.
-- The recorded decisions are [Resolutions (4b): 34 methods](https://github.com/we-the-rebel-alliance/openrouter-plugin/issues/23#issuecomment-7170504331),
-  [Lead decisions requested (4b)](https://github.com/we-the-rebel-alliance/openrouter-plugin/issues/23#issuecomment-7179966441)
-  and [plugin-contract#74](https://github.com/we-the-rebel-alliance/plugin-contract/issues/74).
+  cannot itself be a `sources` read or an `actions` preview/commit. The plugin's own methods are the exception: the seven
+  spend pairs `plan_<kind>` and `commit_<kind>` are handlers the plugin owns, and each commit runs the vendor's one tool
+  through `src/provider/tools.ts` once for the account its plan names.
+- `openrouter.credits` is the one source: a free `metric` snapshot read through `credits`, over the vendor's own
+  `get-credits`. `capabilities.events` is `{ changed: {} }`, and a commit emits it for that source.
+- `send-feedback` is not an action: it is neither paid nor a change to the person's own account, so it stays a
+  pass-through `send` with `effect: "ask"`.
 
 ## OpenCode APIs
 
@@ -75,6 +80,7 @@ plugin only reads OpenCode's local server list.
 | `ctx.mcp.transform` | the contract's `accounts` module, called by `src/accounts.ts` |
 | `ctx.mcp.list` | `src/provider/mcp.ts`, for `probe` and `status` |
 | `ctx.agent.transform` and `ctx.agent.list` | `register` only, for the access rules and the unguarded agents `status` reads from the call |
+| `ctx.tool.list` | `src/provider/tools.ts`, which runs one vendor tool through the alias's own executor |
 | `ctx.tool.transform`, `ctx.rpc.register`, `ctx.permission.assert` | `register` only |
 
 ## State and caching

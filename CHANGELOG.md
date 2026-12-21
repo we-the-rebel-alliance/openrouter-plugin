@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Seven typed spend actions.** `openrouter.image`, `openrouter.speech`, `openrouter.video`, `openrouter.transcription`,
+  `openrouter.message`, `openrouter.batch` and `openrouter.decision` add `plan_<kind>` previews and `commit_<kind>`
+  commits over the paid OpenRouter MCP tools, each with `effect: "spend"`. A preview is a read that calls nothing and
+  answers the exact vendor input, the changes, the cost and the `planId`; a commit takes only `{ planId }`, resolves its
+  account from the plan, re-validates the plan's own values, and runs the vendor's one tool once. The commits carry
+  `effect: "ask"`, so a spend asks even at `access: "all"`.
+- **One free source.** `openrouter.credits` reads the account's remaining credit as a `metric` snapshot through the free
+  `get-credits` tool.
+- **One bus event.** A commit emits `changed` for `openrouter.credits`, so a dashboard refreshes after a spend.
+- `send-feedback` stays a pass-through `send` with `effect: "ask"`; it is not wrapped in a preview and a commit.
+
 ## 0.0.8 (2026-12-20)
 
 - Export `presentation.v1.json` and the SVG and PNG icons for neutral and branded hosts.

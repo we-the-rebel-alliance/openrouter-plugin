@@ -1,21 +1,43 @@
 /**
- * The four media spend actions: an image, speech, a video job and a transcription.
+ * The four bounded media spend actions: an image, speech, a video job and a transcription.
  *
- * Each is one `plan_*` method and one `commit_*` method, over the OpenRouter MCP tool its action declares. The preview
+ * Each is one `plan_*` method and one `commit_*` method over the OpenRouter MCP tool its action declares. The preview
  * checks the person's input with the same functions the commit re-runs on the plan's own values, and answers the exact
- * tool input the commit sends, so nothing a plan holds can become a different call. The commit resolves its account from
- * the plan, runs the vendor's tool once, and answers what it reports.
+ * tool input the commit sends, its target, private payload fields, routing and hard, measurable request bound. The
+ * commit resolves its account from the plan, enforces the same request, target and bound, and runs OpenRouter's tool
+ * once after the register's forced confirmation.
  *
  * Every vendor parameter keeps its own name and type: `aspect_ratio`, `resolution`, `reference_image_urls`,
- * `first_frame_image_url`, `last_frame_image_url`, `response_format`, `audio_url`, `audio_base64`, `timestamps` and
- * `diarize` are OpenRouter's, never renamed here. A value outside the vendor's schema is refused before a plan exists,
- * and the commit refuses the same value again rather than sending a call nobody confirmed.
+ * `first_frame_image_url`, `last_frame_image_url`, `response_format`, `audio_base64`, `timestamps` and `diarize` are
+ * OpenRouter's, never renamed here. A value outside the vendor's schema is refused before a plan exists, and the commit
+ * refuses the same value again rather than sending a call nobody confirmed. A call that cannot state a hard bound is
+ * refused rather than spent: video requires `duration`. A transcription with `audio_url` is accepted with length unknown
+ * in the preview.
  */
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { COMMIT_INPUT, type MethodCall, type MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
-import { answerText, stringAt } from "../provider/answer.ts"
+import { answerText, mediaFromAnswer, stringAt } from "../provider/answer.ts"
 import type { ToolResult } from "../provider/tools.ts"
-import { commitSchema, nudge, plannedPlan, planAnswer, planSchema, rechecked, TRUST, type PlanAnswer } from "./spend.ts"
+import {
+  changeLines,
+  commitSchema,
+  costLine,
+  disclosureOf,
+  enforcePlan,
+  nudge,
+  plannedPlan,
+  planAnswer,
+  planSchema,
+  previewOutput,
+  reachesOf,
+  runBilled,
+  TRUST,
+  USAGE_SCHEMA,
+  usageOf,
+  type Disclosure,
+  type PlanAnswer,
+  type SpendBound,
+} from "./spend.ts"
 import {
   checkBudget,
   invalid,
@@ -29,7 +51,9 @@ import {
   optionalText,
   optionalUrl,
   optionalUrls,
+  requiredInteger,
   requiredProse,
+  requiredText,
 } from "./validate.ts"
 import type { HandlerRuntime } from "./index.ts"
 
@@ -58,11 +82,7 @@ const SPEECH_MAX = 4_000
 /** The most base64 audio characters one request may carry, inside the plan's own budget. */
 const AUDIO_MAX = 44_000
 
-/** A spend cost line: what bills, and that the amount depends on the model the person chose. */
-const costOf = (what: string) =>
-  `One ${what} bills this account's OpenRouter credit; the amount depends on the model and the output, and OpenRouter bills the generation it returns. The plugin sets no cap.`
-
-/** A media output: the account, the model, whatever id or text the vendor reported, and no trusted fact. */
+/** A media output: the account, the model, whatever id, link, file/image part, note or text the vendor reported, and no trusted fact. */
 const MEDIA_OUTPUT: JsonSchema = {
   type: "object",
   properties: {
@@ -71,28 +91,70 @@ const MEDIA_OUTPUT: JsonSchema = {
     id: { type: "string", minLength: 1, maxLength: 200 },
     generation_id: { type: "string", minLength: 1, maxLength: 200 },
     job_id: { type: "string", minLength: 1, maxLength: 200 },
+    batch_id: { type: "string", minLength: 1, maxLength: 200 },
     status: { type: "string", minLength: 1, maxLength: 100 },
     text: { type: "string" },
+    links: {
+      type: "array",
+      title: "Links",
+      items: {
+        type: "object",
+        properties: {
+          field: { type: "string", minLength: 1 },
+          url: { type: "string", minLength: 1, maxLength: 4096 },
+        },
+        required: ["field", "url"],
+        additionalProperties: false,
+      },
+    },
+    parts: {
+      type: "array",
+      title: "Media parts",
+      items: {
+        type: "object",
+        properties: {
+          field: { type: "string", minLength: 1 },
+          part: { type: "object" },
+        },
+        required: ["field", "part"],
+        additionalProperties: false,
+      },
+    },
+    note: { type: "string", minLength: 1, maxLength: 500 },
+    usage: USAGE_SCHEMA,
     trust: { type: "string", enum: [TRUST] },
   },
   required: ["account", "model", "trust"],
   additionalProperties: false,
 }
 
-/** The identity fields every media output reads from the vendor's answer, by its own names. */
-function reported(model: string, account: string, answer: ToolResult): Record<string, unknown> {
+/** The identity and media fields every media output reads from the vendor's answer, by its own names. */
+function reported(model: string, account: string, answer: ToolResult): {
+  readonly fields: Record<string, unknown>
+  readonly hasMedia: boolean
+} {
   const id = stringAt(answer, ["id"], 200)
   const generationID = stringAt(answer, ["generation_id"], 200)
   const jobID = stringAt(answer, ["job_id"], 200)
+  const batchID = stringAt(answer, ["batch_id"], 200)
   const status = stringAt(answer, ["status"], 100)
+  const media = mediaFromAnswer(answer)
+  const hasMedia = media.links.length > 0 || media.parts.length > 0
   return {
-    account,
-    model,
-    trust: TRUST,
-    ...(id === undefined ? {} : { id }),
-    ...(generationID === undefined ? {} : { generation_id: generationID }),
-    ...(jobID === undefined ? {} : { job_id: jobID }),
-    ...(status === undefined ? {} : { status }),
+    hasMedia,
+    fields: {
+      account,
+      model,
+      trust: TRUST,
+      ...(id === undefined ? {} : { id }),
+      ...(generationID === undefined ? {} : { generation_id: generationID }),
+      ...(jobID === undefined ? {} : { job_id: jobID }),
+      ...(batchID === undefined ? {} : { batch_id: batchID }),
+      ...(status === undefined ? {} : { status }),
+      ...(media.links.length === 0 ? {} : { links: media.links }),
+      ...(media.parts.length === 0 ? {} : { parts: media.parts }),
+      ...(media.note === undefined ? {} : { note: media.note }),
+    },
   }
 }
 
@@ -103,6 +165,11 @@ const MODEL_FIELD = {
   minLength: 1,
   maxLength: 200,
 } as const
+
+/** Media tools have no provider-routing input: name the default routing openly. */
+function mediaRouting(model: string): string {
+  return `Model default: OpenRouter routes to providers serving ${model}; no per-provider restriction is set`
+}
 
 // ── openrouter.image ────────────────────────────────────────────────────
 
@@ -146,17 +213,30 @@ function imageRequest(input: Readonly<Record<string, unknown>>): Record<string, 
   return request
 }
 
+function describeImage(account: string, request: Readonly<Record<string, unknown>>): Disclosure {
+  const model = String(request.model)
+  const prompt = String(request.prompt)
+  const refs = Array.isArray(request.reference_image_urls) ? request.reference_image_urls.length : 0
+  const routing = mediaRouting(model)
+  const spend_bound: SpendBound = {
+    calls: 1,
+    unit: "images",
+    max: 1,
+    detail: `one image generation from a ${prompt.length}-character prompt with ${refs} reference image URL${refs === 1 ? "" : "s"}`,
+  }
+  return disclosureOf(account, "generate-image", model, request as Record<string, unknown>, routing, ["prompt", "reference_image_urls"], spend_bound)
+}
+
 function imagePlan(account: string, input: Readonly<Record<string, unknown>>): PlanAnswer {
   const request = imageRequest(input)
+  const disclosure = describeImage(account, request)
+  const model = String(request.model)
   return planAnswer(
     "commit_image",
-    { account, model: request.model, trust: TRUST },
-    [
-      `Generate one image with ${String(request.model)} from a ${String(request.prompt).length}-character prompt.`,
-      "OpenRouter bills this account's credit for the generation it returns; the amount depends on the model and the output.",
-    ],
-    costOf("image generation"),
-    request,
+    { account, model, trust: TRUST, ...disclosure },
+    changeLines(disclosure.target, disclosure, disclosure.spend_bound),
+    costLine(disclosure.spend_bound, disclosure.routing),
+    reachesOf(account, disclosure.routing),
   )
 }
 
@@ -198,17 +278,29 @@ function speechRequest(input: Readonly<Record<string, unknown>>): Record<string,
   return request
 }
 
+function describeSpeech(account: string, request: Readonly<Record<string, unknown>>): Disclosure {
+  const model = String(request.model)
+  const text = String(request.input)
+  const routing = mediaRouting(model)
+  const spend_bound: SpendBound = {
+    calls: 1,
+    unit: "input_characters",
+    max: text.length,
+    detail: `one speech synthesis from ${text.length} input characters (at most ${SPEECH_MAX})`,
+  }
+  return disclosureOf(account, "generate-speech", model, request as Record<string, unknown>, routing, ["input", "instructions", "voice"], spend_bound)
+}
+
 function speechPlan(account: string, input: Readonly<Record<string, unknown>>): PlanAnswer {
   const request = speechRequest(input)
+  const disclosure = describeSpeech(account, request)
+  const model = String(request.model)
   return planAnswer(
     "commit_speech",
-    { account, model: request.model, trust: TRUST },
-    [
-      `Synthesise ${String(request.input).length} characters of speech with ${String(request.model)}.`,
-      "OpenRouter bills this account's credit for the audio it returns; the amount depends on the model and the length.",
-    ],
-    costOf("speech generation"),
-    request,
+    { account, model, trust: TRUST, ...disclosure },
+    changeLines(disclosure.target, disclosure, disclosure.spend_bound),
+    costLine(disclosure.spend_bound, disclosure.routing),
+    reachesOf(account, disclosure.routing),
   )
 }
 
@@ -233,7 +325,7 @@ const VIDEO_INPUT: JsonSchema = {
   properties: {
     model: { ...MODEL_FIELD, description: "The video model slug, from list-models with output_modalities video." },
     prompt: { type: "string", title: "Prompt", maxLength: PROMPT_MAX, description: "What the video should show; optional only for image-to-video models." },
-    duration: { type: "integer", title: "Duration", minimum: 1, description: "The length in seconds, within the model's own range." },
+    duration: { type: "integer", title: "Duration", minimum: 1, description: "Required length in seconds, within the model's own range; it is the hard video-second bound." },
     resolution: { type: "string", title: "Resolution", enum: [...VIDEO_RESOLUTIONS], description: "The output resolution; pair it with an aspect ratio, or use size instead." },
     aspect_ratio: { type: "string", title: "Aspect ratio", enum: [...VIDEO_RATIOS], description: "The video's shape." },
     size: { type: "string", title: "Size", maxLength: 32, description: "An exact WIDTHxHEIGHT size such as 1280x720, instead of a resolution and an aspect ratio." },
@@ -249,7 +341,7 @@ const VIDEO_INPUT: JsonSchema = {
     generate_audio: { type: "boolean", title: "Generate audio", description: "Also generate audio, when the model can." },
     seed: { type: "integer", title: "Seed", description: "A seed for repeatable output, when the model honours it." },
   },
-  required: ["model"],
+  required: ["model", "duration"],
   additionalProperties: false,
 }
 
@@ -257,7 +349,7 @@ function videoRequest(input: Readonly<Record<string, unknown>>): Record<string, 
   onlyKeys(input, VIDEO_KEYS)
   const model = modelOf(input.model)
   const prompt = optionalProse(input, "prompt", PROMPT_MAX)
-  const duration = optionalInteger(input, "duration", 1, Number.MAX_SAFE_INTEGER)
+  const duration = requiredInteger(input, "duration", 1, Number.MAX_SAFE_INTEGER)
   const resolution = optionalEnum(input, "resolution", VIDEO_RESOLUTIONS)
   const aspect = optionalEnum(input, "aspect_ratio", VIDEO_RATIOS)
   const size = optionalText(input, "size", 32)
@@ -272,7 +364,7 @@ function videoRequest(input: Readonly<Record<string, unknown>>): Record<string, 
   const request = {
     model,
     ...(prompt === undefined ? {} : { prompt }),
-    ...(duration === undefined ? {} : { duration }),
+    duration,
     ...(resolution === undefined ? {} : { resolution }),
     ...(aspect === undefined ? {} : { aspect_ratio: aspect }),
     ...(size === undefined ? {} : { size }),
@@ -286,17 +378,40 @@ function videoRequest(input: Readonly<Record<string, unknown>>): Record<string, 
   return request
 }
 
+function describeVideo(account: string, request: Readonly<Record<string, unknown>>): Disclosure {
+  const model = String(request.model)
+  const duration = Number(request.duration)
+  const routing = mediaRouting(model)
+  const spend_bound: SpendBound = {
+    calls: 1,
+    unit: "video_seconds",
+    max: duration,
+    detail: `one video job capped at ${duration} seconds`,
+  }
+  return disclosureOf(
+    account,
+    "generate-video",
+    model,
+    request as Record<string, unknown>,
+    routing,
+    ["prompt", "first_frame_image_url", "last_frame_image_url", "reference_image_urls"],
+    spend_bound,
+  )
+}
+
 function videoPlan(account: string, input: Readonly<Record<string, unknown>>): PlanAnswer {
   const request = videoRequest(input)
+  const disclosure = describeVideo(account, request)
+  const model = String(request.model)
   return planAnswer(
     "commit_video",
-    { account, model: request.model, trust: TRUST },
+    { account, model, trust: TRUST, ...disclosure },
     [
-      `Start one video job with ${String(request.model)}.`,
-      "OpenRouter bills this account's credit for the job it runs; a video job can take minutes, and starting another job bills again.",
+      ...changeLines(disclosure.target, disclosure, disclosure.spend_bound),
+      "A video job can take minutes; starting another job bills again, so poll get-video with its job id instead.",
     ],
-    costOf("video generation"),
-    request,
+    costLine(disclosure.spend_bound, disclosure.routing),
+    reachesOf(account, disclosure.routing),
   )
 }
 
@@ -308,9 +423,9 @@ const TRANSCRIPTION_INPUT: JsonSchema = {
   type: "object",
   properties: {
     model: { ...MODEL_FIELD, description: "The transcription model slug, such as openai/whisper-large-v3." },
-    audio_url: { type: "string", title: "Audio URL", maxLength: 2048, description: "The https URL of the audio; preferred over audio_base64." },
-    audio_base64: { type: "string", title: "Audio bytes", maxLength: AUDIO_MAX, description: "Base64 audio for small clips only; it requires format." },
-    format: { type: "string", title: "Format", enum: [...AUDIO_FORMATS], description: "The audio container; required with audio_base64, and inferred otherwise." },
+    audio_url: { type: "string", title: "Audio URL", maxLength: 2048, description: "The https or data URL of the audio; length unknown at preview." },
+    audio_base64: { type: "string", title: "Audio bytes", minLength: 4, maxLength: AUDIO_MAX, description: "Base64 audio for small clips only; it requires format." },
+    format: { type: "string", title: "Format", enum: [...AUDIO_FORMATS], description: "The audio container; required with audio_base64, and optional with audio_url." },
     language: { type: "string", title: "Language", maxLength: 16, description: "An ISO-639-1 language hint such as en; detected when omitted." },
     timestamps: { type: "string", title: "Timestamps", enum: [...TIMESTAMPS], description: "Return timestamped segments or words; omit it for plain text." },
     diarize: { type: "boolean", title: "Label speakers", description: "Label speakers, for models that support diarisation." },
@@ -323,20 +438,24 @@ function transcriptionRequest(input: Readonly<Record<string, unknown>>): Record<
   onlyKeys(input, TRANSCRIPTION_KEYS)
   const model = modelOf(input.model)
   const audioUrl = optionalUrl(input, "audio_url")
-  const audio = optionalText(input, "audio_base64", AUDIO_MAX)
+  const hasBase64 = Object.hasOwn(input, "audio_base64")
+  if (audioUrl === undefined && !hasBase64) {
+    throw invalid("the request carries no audio", "Pass audio_url, or audio_base64 with format.")
+  }
+  if (audioUrl !== undefined && hasBase64) {
+    throw invalid("the request carries both audio_url and audio_base64", "Pass one of audio_url or audio_base64, not both.")
+  }
+  const audio = hasBase64 ? requiredText(input, "audio_base64", AUDIO_MAX) : undefined
+  if (audio !== undefined && audio.length < 4) {
+    throw invalid("audio_base64 is too short to decode", "Pass base64 audio of at least 4 characters with format.")
+  }
+  if (audio !== undefined && !Object.hasOwn(input, "format")) {
+    throw invalid("audio_base64 is set without format", "Pass format with audio_base64, such as wav or mp3.")
+  }
   const format = optionalEnum(input, "format", AUDIO_FORMATS)
   const language = optionalText(input, "language", 16)
   const timestamps = optionalEnum(input, "timestamps", TIMESTAMPS)
   const diarize = optionalBool(input, "diarize")
-  if (audioUrl === undefined && audio === undefined) {
-    throw invalid("the request carries no audio", "Pass audio_url, or audio_base64 with format.")
-  }
-  if (audioUrl !== undefined && audio !== undefined) {
-    throw invalid("the request carries both audio_url and audio_base64", "Pass one of audio_url or audio_base64, not both.")
-  }
-  if (audio !== undefined && format === undefined) {
-    throw invalid("audio_base64 is set without format", "Pass format with audio_base64, such as wav or mp3.")
-  }
   const request = {
     model,
     ...(audioUrl === undefined ? {} : { audio_url: audioUrl }),
@@ -350,58 +469,89 @@ function transcriptionRequest(input: Readonly<Record<string, unknown>>): Record<
   return request
 }
 
+function describeTranscription(account: string, request: Readonly<Record<string, unknown>>): Disclosure {
+  const model = String(request.model)
+  const routing = mediaRouting(model)
+  if (typeof request.audio_url === "string") {
+    const spend_bound: SpendBound = {
+      calls: 1,
+      unit: "requests",
+      max: 1,
+      detail: "one transcription of a remote audio URL; length unknown",
+    }
+    return disclosureOf(account, "transcribe-audio", model, request as Record<string, unknown>, routing, ["audio_url"], spend_bound)
+  }
+  const audio = String(request.audio_base64)
+  const decodedBytes = Math.floor((audio.length * 3) / 4)
+  const spend_bound: SpendBound = {
+    calls: 1,
+    unit: "audio_bytes",
+    max: decodedBytes,
+    detail: `one transcription of ${audio.length} base64 audio characters (at most ${decodedBytes} decoded bytes)`,
+  }
+  return disclosureOf(account, "transcribe-audio", model, request as Record<string, unknown>, routing, ["audio_base64"], spend_bound)
+}
+
 function transcriptionPlan(account: string, input: Readonly<Record<string, unknown>>): PlanAnswer {
   const request = transcriptionRequest(input)
-  const fromUrl = request.audio_url !== undefined
+  const disclosure = describeTranscription(account, request)
+  const model = String(request.model)
   return planAnswer(
     "commit_transcription",
-    { account, model: request.model, trust: TRUST },
-    [
-      `Transcribe ${fromUrl ? "the audio at the URL the request names" : "the audio bytes the request holds"} with ${String(request.model)}.`,
-      "OpenRouter bills this account's credit for the transcription it returns; the amount depends on the model and the length.",
-    ],
-    costOf("transcription"),
-    request,
+    { account, model, trust: TRUST, ...disclosure },
+    changeLines(disclosure.target, disclosure, disclosure.spend_bound),
+    costLine(disclosure.spend_bound, disclosure.routing),
+    reachesOf(account, disclosure.routing),
   )
 }
 
 // ── The four pairs ──────────────────────────────────────────────────────
 
-/** One pair's shapes: the tool it commits through, the action it is, its input, and its request check. */
+/** One pair's shapes: the tool it commits through, the action it is, its input, check and disclosure. */
 interface MediaPair {
   readonly tool: string
   readonly action: string
   readonly input: JsonSchema
   readonly check: (input: Readonly<Record<string, unknown>>) => Record<string, unknown>
+  readonly describe: (account: string, request: Readonly<Record<string, unknown>>) => Disclosure
   readonly plan: (account: string, input: Readonly<Record<string, unknown>>) => PlanAnswer
   readonly readsText?: boolean
 }
 
 const PAIRS: Readonly<Record<string, MediaPair>> = {
-  image: { tool: "generate-image", action: "openrouter.image", input: IMAGE_INPUT, check: imageRequest, plan: imagePlan },
-  speech: { tool: "generate-speech", action: "openrouter.speech", input: SPEECH_INPUT, check: speechRequest, plan: speechPlan },
-  video: { tool: "generate-video", action: "openrouter.video", input: VIDEO_INPUT, check: videoRequest, plan: videoPlan },
+  image: { tool: "generate-image", action: "openrouter.image", input: IMAGE_INPUT, check: imageRequest, describe: describeImage, plan: imagePlan },
+  speech: { tool: "generate-speech", action: "openrouter.speech", input: SPEECH_INPUT, check: speechRequest, describe: describeSpeech, plan: speechPlan },
+  video: { tool: "generate-video", action: "openrouter.video", input: VIDEO_INPUT, check: videoRequest, describe: describeVideo, plan: videoPlan },
   transcription: {
     tool: "transcribe-audio",
     action: "openrouter.transcription",
     input: TRANSCRIPTION_INPUT,
     check: transcriptionRequest,
+    describe: describeTranscription,
     plan: transcriptionPlan,
     readsText: true,
   },
 }
 
 /** The output one commit answers: the vendor's own reported fields, and the transcript's text where it has one. */
-async function commitMedia(runtime: HandlerRuntime, call: MethodCall, pair: MediaPair, plan: PlanAnswer): Promise<Record<string, unknown>> {
-  // The commit re-runs the preview's own checks on the plan's values, so a plan edited after the preview is refused.
-  const request = rechecked(pair.check, plan, plan.method)
-  const answer = await runtime.tools.run(call, pair.tool, request)
+async function commitMedia(runtime: HandlerRuntime, call: MethodCall, pair: MediaPair, plan: ReturnType<typeof plannedPlan>): Promise<Record<string, unknown>> {
+  // The commit re-runs the preview's own checks on the plan's values, and enforces the same target, payload, routing
+  // and hard request bound before sending anything.
+  const request = enforcePlan(pair.check, (checked) => pair.describe(call.account, checked), plan, plan.method)
+  const answer = await runBilled(runtime, call, pair.tool, request)
+  const usage = usageOf(answer, pair.tool, call.account)
   const found = reported(String(request.model), call.account, answer)
-  const text = pair.readsText === true ? answerText(answer) : undefined
+  const rawText = answerText(answer)
+  const text =
+    pair.readsText === true
+      ? rawText
+      : rawText !== undefined && !(found.hasMedia && rawText.trim().startsWith("{"))
+        ? rawText
+        : undefined
   await nudge(call, runtime.manifest, pair.action, pair.tool)
   return {
     account: call.account,
-    output: { ...found, ...(text === undefined ? {} : { text }) },
+    output: { ...found.fields, ...(text === undefined ? {} : { text }), ...(usage === undefined ? {} : { usage }) },
     trust: TRUST,
   }
 }
@@ -433,16 +583,18 @@ export function mediaHandlers(runtime: HandlerRuntime): Record<string, MethodHan
     if (pair === undefined) throw new Error(`the ${planMethod} pair names no vendor tool`)
     handlers[planMethod] = {
       description:
-        `Preview one ${what[kind] ?? kind} call: the model and every input it sends, what it costs, and the planId ${commitMethod} takes. ` +
-        "It calls OpenRouter not at all, and it changes nothing.",
+        `Preview one ${what[kind] ?? kind} call: the exact request, target, private payload fields, routing, hard request bound and unresolved price status, ` +
+        `and the planId ${commitMethod} takes. It calls OpenRouter not at all, and it changes nothing.`,
       input: pair.input,
-      output: planSchema(MEDIA_OUTPUT),
+      output: planSchema(previewOutput(MEDIA_OUTPUT)),
       async run(input, call) {
         return pair.plan(call.account, input)
       },
     }
     handlers[commitMethod] = {
-      description: `Commit a ${planMethod}: run OpenRouter's ${pair.tool} once with the input the preview kept, and answer what it reports. It takes only the planId ${planMethod} answered.`,
+      description:
+        `Commit a ${planMethod}: re-check the request and bound, run OpenRouter's ${pair.tool} once after confirmation and report measured usage or an uncertain outcome. ` +
+        `It takes only the planId ${planMethod} answered.`,
       input: COMMIT_INPUT,
       output: commitSchema(MEDIA_OUTPUT),
       async run(_input, call) {
@@ -452,4 +604,3 @@ export function mediaHandlers(runtime: HandlerRuntime): Record<string, MethodHan
   }
   return handlers
 }
-

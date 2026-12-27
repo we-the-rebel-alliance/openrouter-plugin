@@ -1,7 +1,41 @@
 # Changelog
 
-## Unreleased
+## 0.0.0-beta (2026-12-27)
 
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.1, commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`.
+- **Beta host baseline 2.6.7.** OpenCode `2.6.7`, with `tested: []` pending stock binary evidence.
+- **v2 beta migration.** Capabilities version 2, package version `0.0.0-beta`, OpenCode dev package pins `2.6.7`, and
+  install line `github:we-the-rebel-alliance/openrouter-plugin#v0.0.0-beta`. The single source is private `work` with
+  explicit operations and free cost; the seven actions declare combined `effects: ["spend"]`, `reversible: false` and
+  titled nested form inputs.
+- **Bounded spend disclosure and media output.** Every `plan_*` preview puts the exact vendor request, target, private
+  payload fields, routing, unresolved price status (`{ kind: "unknown", unit: "calls", limit: 1, note }`) and request
+  bound (or length unknown for `audio_url` transcription and unbounded batches) in public output, and its `commit_*`
+  re-checks the same request, target and bound. Transcription accepts `audio_url` or bounded `audio_base64` with
+  `format`. Batch accepts `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/embeddings` and
+  `/v1/audio/speech`, passes through extra body fields such as `temperature`, and refuses `model`, `models`, `provider`
+  or `max_completion_tokens` overrides. On stock OpenCode 2.6.7, every typed commit runs once after the forced
+  confirmation (no pricing or key-limit pre-read and no local host USD ceiling); a host-signed grant path stays strictly
+  USD-bounded. Commit answers carry every returned id (`id`, `generation_id`, `job_id`, `batch_id`), any `https://`
+  links and `file`/`image` parts, the 24-hour link validity note when stated, and `usage` when the provider reports
+  exact `total_cost` in whole microdollars (omitting `usage`, never zero, when absent or unconvertible).
+- **Host-managed sign-in and headless API key.** OpenCode's built-in MCP sign-in holds OAuth credentials, and a headless
+  deployment may configure a static key through `accounts.<alias>.credential` or `apiKeyEnv`; the plugin passes it only
+  to the host's remote MCP config with `oauth: false` and a Bearer header, never to tool input, an answer, status or log.
+- **Proven non-dispatch versus uncertain paid outcome.** Provider errors carry whether dispatch was possible: missing
+  executor, unreachable server or pre-dispatch cancellation says nothing was dispatched and no charge occurred; a
+  post-dispatch failure reports an uncertain outcome (`UNAVAILABLE`) without retry, refuses a duplicate plan replay with
+  `PLAN_USED`, and points recovery at `get-generation`, `get-batch` or `get-video`. Definite refusals keep their own
+  code (`PERMISSION_DENIED`, `PLAN_INVALID`, ...).
+- **Action-backed raw tools and no wildcard row.** The seven paid direct MCP rows carry `effect: "ask"` and ask every
+  time through the shared MCP guard (the typed actions show more before the person decides), while a commit's fresh
+  inner call id runs without a second question; `read-only` denies every non-read call. No `mcp:*` wildcard row is
+  declared, so a tool added later asks by default. `send-feedback` asks at every level.
+- **Synthetic beta fixtures and tests.** `fixtures/beta/` holds fake catalogue prices, per-account credits, the reviewed
+  MCP expansion and neutral/alternate-brand screen cases; `test/unit/` covers fake model/endpoint/price comparison,
+  private credit reads, approved bounded paid operations, `audio_url` transcription, extra batch fields, media links
+  and parts, omitted usage without `total_cost`, denied escalation, proven non-dispatch, ambiguous completion recovery,
+  asking raw tools and skill references. Also reuses the contract's `PROBE_SCHEMA` and refreshes the four skills.
 - Pin `plugin-contract` `v0.0.0-beta`, commit `06404083bb6a9f201e05c95410afefcbee0ca570`, and widen the contract pin
   assertions to accept a prerelease tag.
 

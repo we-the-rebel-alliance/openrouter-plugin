@@ -69,10 +69,10 @@ test("the identity names OpenRouter, its domain and its three icons", () => {
     manifest.plugin.icons.map((icon) => icon.src),
     ["assets/icon.svg", "assets/icon-128.png", "assets/icon-256.png"],
   )
-  assert.deepEqual(manifest.plugin.host, { opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] })
+  assert.deepEqual(manifest.plugin.host, { opencode: "2.6.7", tested: [] })
 })
 
-test("accounts support empty profiles as well as optional credential, apiKeyEnv and oauth settings", () => {
+test("accounts support empty profiles, host-managed oauth overrides and host-configured API-key auth", () => {
   assert.deepEqual(manifest.accounts, {
     via: "mcp",
     profile: { $ref: "#/options/properties/accounts/additionalProperties" },
@@ -89,7 +89,11 @@ test("accounts support empty profiles as well as optional credential, apiKeyEnv 
     default: "all",
     description: "How much the plugin's methods may do.",
   })
-  assert.deepEqual(properties.allowUntestedHost, { type: "boolean", default: false, description: "Start outside the tested OpenCode range." })
+  assert.deepEqual(properties.allowUntestedHost, {
+    type: "boolean",
+    default: false,
+    description: "Accepted and has no effect. The plugin starts on any OpenCode version; status reports versions other than 2.6.7 as untested.",
+  })
 })
 
 test("two aliases resolve to the two MCP servers OpenCode signs in to", () => {
@@ -102,15 +106,15 @@ test("two aliases resolve to the two MCP servers OpenCode signs in to", () => {
   assert.equal(accountName(manifest.plugin.name, "personal"), "openrouter-personal")
 })
 
-test("the methods table is the plugin's own nine, the seven spend pairs, 31 reviewed MCP tools and the mcp:* default", () => {
+test("the methods table is the plugin's own four reads, seven spend pairs and 31 reviewed MCP tools", () => {
   assert.equal(MCP_ROWS.length, 31)
-  assert.equal(Object.keys(manifest.methods).length, 50)
+  assert.equal(Object.keys(manifest.methods).length, 49)
   assert.deepEqual([...MCP_ROWS].map((method) => method.slice("mcp:".length)).sort(), [...READS, ...RECIPES, ...WRITES, ...SENDS].sort())
   assert.deepEqual(manifest.methods.status, { class: "read", accounts: "none" })
   assert.deepEqual(manifest.methods.accounts_list, { class: "read", accounts: "none" })
   assert.deepEqual(manifest.methods.probe, { class: "read", accounts: "optional" })
   assert.deepEqual(manifest.methods.credits, { class: "read", accounts: "optional", operations: ["get-credits"] })
-  assert.deepEqual(manifest.methods["mcp:*"], { class: "write", accounts: "optional", effect: "ask" })
+  assert.equal(manifest.methods["mcp:*"], undefined)
 })
 
 test("every reviewed MCP row names its own tool and takes an account, and none is pinned or eval-hidden", () => {
@@ -126,7 +130,7 @@ test("every reviewed MCP row names its own tool and takes an account, and none i
   }
 })
 
-test("every read is class read, every recipe asks first, and every non-read asks before it runs", () => {
+test("every read is class read, recipes and feedback ask, and paid direct MCP tools are refused", () => {
   for (const tool of READS) assert.equal(manifest.methods[`mcp:${tool}`]?.class, "read", tool)
   for (const tool of RECIPES) {
     assert.equal(manifest.methods[`mcp:${tool}`]?.class, "read", tool)
@@ -140,26 +144,91 @@ test("every read is class read, every recipe asks first, and every non-read asks
     assert.equal(manifest.methods[`mcp:${tool}`]?.class, "send", tool)
     assert.equal(manifest.methods[`mcp:${tool}`]?.effect, "ask", tool)
   }
-  assert.equal(manifest.methods["mcp:*"]?.effect, "ask")
+  assert.equal(manifest.methods["mcp:*"], undefined)
 })
 
-test("no billing tool is class read: a call that spends is a change that asks before it runs", () => {
+test("no billing tool is class read, and every direct billing MCP call asks in the manifest and through the shared guard", () => {
   for (const tool of BILLING) {
     const item = manifest.methods[`mcp:${tool}`]
     assert.ok(item !== undefined, tool)
     assert.notEqual(item.class, "read", tool)
     assert.equal(item.effect, "ask", tool)
   }
+  assert.equal(manifest.methods.plan_decision?.plans, true)
+  assert.equal(manifest.methods.commit_decision?.commits, "plan_decision")
+  assert.equal(manifest.methods.commit_decision?.effect, "ask")
 })
 
-test("a tool OpenRouter adds later is class write, never a read that runs unreviewed", () => {
-  assert.equal(manifest.methods["mcp:*"]?.class, "write")
+test("the manifest declares no catch-all MCP wildcard row", () => {
+  assert.equal(manifest.methods["mcp:*"], undefined)
 })
 
-test("the plugin declares one free credits snapshot, seven spend actions and one bus event", () => {
+test("the plugin declares one private free credits snapshot, seven bounded spend actions and one bus event", () => {
   assert.deepEqual(manifest.sources.map((source) => source.id), ["openrouter.credits"])
+  const source = manifest.sources[0]
+  assert.ok(source !== undefined)
+  assert.equal(source.category, "work")
+  assert.equal(source.private, true)
+  assert.deepEqual(source.operations, ["get-credits"])
+  assert.equal(source.cost.class, "free")
+  assert.equal(source.maxBytes, 65536)
+  assert.equal(source.scope, undefined)
+  assert.equal(source.params, undefined)
   assert.equal(manifest.actions.length, 7)
   assert.deepEqual(manifest.events, { changed: {} })
+})
+
+test("every tool description is one line of at most 300 characters", () => {
+  for (const action of manifest.actions) {
+    assert.ok(action.description.length <= 300, `${action.id} description is ${action.description.length} characters`)
+    assert.equal(action.description.includes("\n"), false, `${action.id} description spans more than one line`)
+  }
+  for (const [name, handler] of Object.entries(handlersFor(runtimeFor()))) {
+    if (handler.description === undefined) continue
+    assert.ok(handler.description.length <= 300, `${name} description is ${handler.description.length} characters`)
+    assert.equal(handler.description.includes("\n"), false, `${name} description spans more than one line`)
+  }
+})
+
+test("every action has a title, description, combined effects, explicit irreversibility and titled rendered inputs", () => {
+  for (const action of manifest.actions) {
+    assert.ok(action.id.startsWith("openrouter."), action.id)
+    assert.ok(action.title.length > 0 && action.title.length <= 80, action.id)
+    assert.ok(action.description.length > 0 && action.description.length <= 500, action.id)
+    assert.equal(action.reversible, false, action.id)
+    assert.equal((action as unknown as Record<string, unknown>).undo, undefined, action.id)
+    assert.deepEqual(action.effects, ["spend"], action.id)
+    assert.notEqual(action.preview, action.commit, action.id)
+    const seen = new Set<object>()
+    const check = (schema: unknown): void => {
+      if (typeof schema !== "object" || schema === null || Array.isArray(schema) || seen.has(schema)) return
+      seen.add(schema)
+      const record = schema as Record<string, unknown>
+      const properties = record.properties
+      if (typeof properties === "object" && properties !== null && !Array.isArray(properties)) {
+        for (const [key, field] of Object.entries(properties as Record<string, unknown>)) {
+          if (typeof field === "object" && field !== null && !Array.isArray(field)) {
+            const title = (field as Record<string, unknown>).title
+            assert.equal(typeof title, "string", `${action.id} input property ${key} has no title`)
+            assert.ok(String(title).trim().length > 0, `${action.id} input property ${key} has an empty title`)
+          }
+          check(field)
+        }
+      }
+      for (const key of ["items", "additionalProperties", "if", "then", "else"]) check(record[key])
+      for (const key of ["allOf", "anyOf", "oneOf", "prefixItems"]) {
+        const branches = record[key]
+        if (Array.isArray(branches)) for (const branch of branches) check(branch)
+      }
+      for (const key of ["$defs", "definitions", "dependentSchemas", "patternProperties"]) {
+        const branches = record[key]
+        if (typeof branches === "object" && branches !== null && !Array.isArray(branches)) {
+          for (const branch of Object.values(branches as Record<string, unknown>)) check(branch)
+        }
+      }
+    }
+    check(action.input)
+  }
 })
 
 test("the manifest and the handler table declare the same methods, and no MCP row has a handler", () => {

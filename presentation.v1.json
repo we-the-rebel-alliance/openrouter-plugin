@@ -25,6 +25,6 @@
   ],
   "connection": {
     "accountLabel": "OpenRouter account",
-    "instructions": "Sign in with OpenRouter or use the API key configured for this account. Model requests and media generation can spend credits."
+    "instructions": "Sign in to the OpenRouter MCP server with OpenCode's own sign-in. Model requests and media generation can spend credits."
   }
 }

@@ -22,7 +22,7 @@ test("the manifest declares send-feedback as a send that asks first", () => {
   })
 })
 
-test("send-feedback emits an explicit ask rule after the wildcard under access all and ask-changes, and deny under read-only", () => {
+test("send-feedback emits an explicit ask rule under access all and ask-changes, and deny under read-only", () => {
   const cases = [
     ["all", "ask"],
     ["ask-changes", "ask"],
@@ -39,19 +39,19 @@ test("send-feedback emits an explicit ask rule after the wildcard under access a
     for (const server of ["openrouter", "openrouter-work", "openrouter-personal"]) {
       const wildcardIndex = rules.findIndex((rule) => rule.action === toolAction(server, "*"))
       const specificIndex = rules.findIndex((rule) => rule.action === toolAction(server, "send-feedback"))
-      assert.ok(wildcardIndex >= 0, `${server}_* wildcard rule missing at ${level}`)
-      assert.ok(specificIndex > wildcardIndex, `${server}_send-feedback must appear after ${server}_* at ${level}`)
+      assert.equal(wildcardIndex, -1, `${server}_* wildcard rule is not declared at ${level}`)
+      assert.ok(specificIndex >= 0, `${server}_send-feedback rule missing at ${level}`)
       assert.deepEqual(rules[specificIndex], { action: `${server}_send-feedback`, resource: "*", effect: expected })
       assert.equal(evaluate(rules, toolAction(server, "send-feedback")), expected)
     }
   }
 })
 
-test("a read still runs under access all and ask-changes, so the ask fences only the send", () => {
-  for (const level of ["all", "ask-changes"] as const) {
+test("a concrete read still runs under access all and ask-changes, while a tool added later asks by default", () => {
+  for (const level of ["all", "ask-changes", "read-only"] as const) {
     const rules = rulesFor(manifest, level, ALIASES)
-    assert.equal(evaluate(rules, toolAction("openrouter-work", "list-models")), "allow")
-    assert.equal(evaluate(rules, toolAction("openrouter-work", "a-tool-added-later")), "ask")
+    assert.equal(evaluate(rules, toolAction("openrouter-work", "list-models")), "allow", level)
+    assert.equal(evaluate(rules, toolAction("openrouter-work", "a-tool-added-later")), "ask", level)
   }
 })
 
@@ -86,10 +86,13 @@ test("the credits source read runs at every level, because it spends nothing", (
   }
 })
 
-test("the billed MCP tools keep their own ask beside the new actions, so a direct call is fenced too", () => {
+test("every action-backed raw paid tool asks in the manifest and through the shared guard", () => {
   const billed = ["send-message", "send-batch", "send-decision", "transcribe-audio", "generate-image", "generate-speech", "generate-video"]
-  for (const tool of billed) {
-    assert.equal(manifest.methods[`mcp:${tool}`]?.effect, "ask", tool)
-    assert.equal(evaluate(rulesFor(manifest, "all", ALIASES), toolAction("openrouter-work", tool)), "ask", tool)
+  for (const level of ["all", "ask-changes", "read-only"] as const) {
+    const expected = level === "read-only" ? "deny" : "ask"
+    for (const tool of billed) {
+      assert.equal(manifest.methods[`mcp:${tool}`]?.effect, "ask", tool)
+      assert.equal(evaluate(rulesFor(manifest, level, ALIASES), toolAction("openrouter-work", tool)), expected, `${tool} at ${level}`)
+    }
   }
 })

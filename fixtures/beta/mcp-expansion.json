@@ -1,0 +1,145 @@
+{
+  "$comment": "Reviewed concrete expansion of OpenRouter's hosted MCP tools. Synthetic policy data, not a provider recording. Every concrete tool carries its own class, effect and operation; paid direct MCP tools are refused at every level so work routes through the bounded typed actions.",
+  "provenance": "synthetic",
+  "unreviewed": {
+    "tool": "a-tool-added-later",
+    "class": "write",
+    "effect": "ask"
+  },
+  "tools": [
+    {
+      "tool": "get-endpoint-uptime-history",
+      "class": "read"
+    },
+    {
+      "tool": "get-model",
+      "class": "read"
+    },
+    {
+      "tool": "get-session-cost",
+      "class": "read"
+    },
+    {
+      "tool": "list-app-rankings",
+      "class": "read"
+    },
+    {
+      "tool": "list-benchmarks",
+      "class": "read"
+    },
+    {
+      "tool": "list-daily-model-rankings",
+      "class": "read"
+    },
+    {
+      "tool": "list-model-endpoints",
+      "class": "read"
+    },
+    {
+      "tool": "list-models",
+      "class": "read"
+    },
+    {
+      "tool": "list-providers",
+      "class": "read"
+    },
+    {
+      "tool": "list-task-classifications",
+      "class": "read"
+    },
+    {
+      "tool": "ping",
+      "class": "read"
+    },
+    {
+      "tool": "search-docs",
+      "class": "read"
+    },
+    {
+      "tool": "get-batch",
+      "class": "read"
+    },
+    {
+      "tool": "get-credits",
+      "class": "read"
+    },
+    {
+      "tool": "get-current-key",
+      "class": "read"
+    },
+    {
+      "tool": "get-generation",
+      "class": "read"
+    },
+    {
+      "tool": "get-preset",
+      "class": "read"
+    },
+    {
+      "tool": "get-video",
+      "class": "read"
+    },
+    {
+      "tool": "list-batches",
+      "class": "read"
+    },
+    {
+      "tool": "list-preset-versions",
+      "class": "read"
+    },
+    {
+      "tool": "list-presets",
+      "class": "read"
+    },
+    {
+      "tool": "install-ori-harness",
+      "class": "read",
+      "effect": "ask"
+    },
+    {
+      "tool": "spawn-ori-eval",
+      "class": "read",
+      "effect": "ask"
+    },
+    {
+      "tool": "generate-image",
+      "class": "write",
+      "effect": "ask"
+    },
+    {
+      "tool": "generate-speech",
+      "class": "write",
+      "effect": "ask"
+    },
+    {
+      "tool": "generate-video",
+      "class": "write",
+      "effect": "ask"
+    },
+    {
+      "tool": "transcribe-audio",
+      "class": "write",
+      "effect": "ask"
+    },
+    {
+      "tool": "send-batch",
+      "class": "send",
+      "effect": "ask"
+    },
+    {
+      "tool": "send-decision",
+      "class": "send",
+      "effect": "ask"
+    },
+    {
+      "tool": "send-message",
+      "class": "send",
+      "effect": "ask"
+    },
+    {
+      "tool": "send-feedback",
+      "class": "send",
+      "effect": "ask"
+    }
+  ]
+}

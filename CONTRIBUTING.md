@@ -25,7 +25,7 @@ npm run check
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
 | `npm run bundle` | `dist/index.js` is rebuilt from `src/index.ts` with esbuild; the result is committed |
 | `npm test` | the manifest, accounts, provider, probe, fixture and real-host skills, parity and MCP tests pass |
-| `npm run test:pack` | the tarball's contents, and that its `./server` entry loads beside `@opencode/plugin` 2.6.4 |
+| `npm run test:pack` | the tarball's contents, and that its `./server` entry loads beside `@opencode/plugin` 2.6.7 |
 | `plugin-kit check` | conformance T0 and T1, the doc file set, the forbidden patterns and no bundled kit |
 | `plugin-kit docs --check` | every generated doc section matches the manifest |
 
@@ -44,7 +44,7 @@ or the host skills test on its own, run `npm run bundle` first, because both rea
 ## The contract pin
 
 `package.json` pins the contract to its release tag,
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta`, and moves the pin with the contract's
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.1`, and moves the pin with the contract's
 release. Never copy a contract module into this repository.
 
 The committed `package-lock.json` records the contract's repository over `git+https`, so a fresh `npm ci` needs no SSH
@@ -65,11 +65,17 @@ OpenRouter's 31 tools are pass-through `mcp:` methods. A pass-through `mcp:` met
 `register` refuses one) and takes no `account` input, so it cannot be a `sources` read or an `actions` preview/commit.
 
 The plugin's own methods are the exception: `status`, `accounts_list`, `probe`, the free `credits` snapshot read, and the
-seven spend pairs `plan_<kind>` and `commit_<kind>`. A preview is a read that writes nothing and calls neither OpenRouter
-nor its MCP server; a commit takes only `{ planId }`, resolves its account from the plan the register kept, re-validates
-the plan's own values, and runs the vendor's one tool once. The commits carry `effect: "ask"`, so a spend asks even at
-`access: "all"` and is off under `read-only`, and the billed MCP rows keep their own `effect: "ask"` so a direct call is
-fenced the same way. A commit emits `changed` for `openrouter.credits`, the source every spend action applies to.
+seven bounded spend pairs `plan_<kind>` and `commit_<kind>`. A preview is a read that writes nothing and calls neither
+OpenRouter nor its MCP server; it puts the exact request, target, private payload fields, routing, hard measurable
+request bound and unresolved price status in public output. A commit takes only `{ planId }`, resolves its account from
+the plan the register kept, re-checks the same request, target and bound, asks freshly with
+`metadata: { required: true, input }` and no saved answer, and runs OpenRouter's tool once on stock OpenCode 2.6.7 through
+the shared MCP guard's fresh inner call id (no pricing or key-limit pre-read and no local host USD ceiling). The commits
+carry `effect: "ask"`, so a spend asks even at `access: "all"` and is off under `read-only`. Paid direct MCP rows carry
+`effect: "ask"` and ask every time through the shared MCP guard (the typed actions show more before the person decides);
+the decision action carries an input-character bound. A commit emits `changed` for `openrouter.credits`, the source every
+spend action applies to, and includes `usage` when the answer carries exact `total_cost` (omitting `usage`, never zero,
+when absent or unconvertible, while keeping the answer and all returned ids, links and parts).
 
 `send-feedback` is not an action: it is neither paid nor a change to the person's own account, so it stays a pass-through
 `send` with `effect: "ask"` and is never wrapped in a preview and a commit.
@@ -88,8 +94,9 @@ npx plugin-kit record --account personal
 
 `npx plugin-kit record` redacts credentials, emails, phone numbers and home directories before it writes.
 
-The plugin has no cursor-bearing read, so the fixture records no cross-account cursor case. The kit reports that as
-`accounts.cursors`; it is a known contract issue, not a case to invent.
+The plugin has one snapshot source and no cursor-bearing read, so the fixture records no cross-account cursor case; the
+kit requires none for a snapshot source. `fixtures/beta/` holds the synthetic provider, MCP-expansion and screen
+fixtures used by the deterministic beta tests; none is a live provider recording or a real account.
 
 ## Releases
 

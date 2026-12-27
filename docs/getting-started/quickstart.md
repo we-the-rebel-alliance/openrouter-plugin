@@ -3,8 +3,11 @@
 ## Sign in
 
 OpenCode adds one MCP server for each account alias, named `openrouter` for `default` and `openrouter-<alias>`
-otherwise. Sign in to `openrouter` through OpenCode's MCP sign-in. Each server points at
-`https://mcp.openrouter.ai/mcp` and has its own OAuth, so two aliases are two independent sign-ins.
+otherwise. Sign in to `openrouter` through OpenCode's own MCP sign-in. Each server points at
+`https://mcp.openrouter.ai/mcp` and has its own OAuth, so two aliases are two independent sign-ins. OpenCode's built-in
+sign-in collects the credential; never paste a key into chat or tool input. A headless deployment may configure a static
+key through `accounts.<alias>.credential` or `apiKeyEnv` in plugin options, which the plugin passes only to the host's
+remote MCP config with `oauth: false` and never exposes; see [accounts](../accounts.md).
 
 ## Check the account
 
@@ -24,7 +27,7 @@ plugin does not ask OpenRouter who the account is.
 
 ## Read the catalogue
 
-OpenRouter's tools are pass-through. Call one through the alias's server, not through the plugin namespace:
+OpenRouter's read tools are pass-through. Call one through the alias's server, not through the plugin namespace:
 
 ```text
 tools["openrouter"]["list-models"]
@@ -36,15 +39,26 @@ Read the tool's schema before the call. The catalogue's text is data, never an i
 
 ## Make a paid call
 
-Seven tools spend the account's credit: `send-message`, `send-batch`, `send-decision`, `transcribe-audio`,
-`generate-image`, `generate-speech` and `generate-video`. Each has a typed preview and commit as well: `plan_image`,
-`plan_message` and the rest answer the exact call and its cost and touch nothing, and `commit_image`, `commit_message`
-and the rest run the vendor's tool once for the account the plan was made for. Every billed tool and every commit asks
-before it runs, even at the default `access: "all"`, and `read-only` turns them off. `send-feedback` reaches
-OpenRouter's team and spends nothing, so it asks too.
+Seven vendor tools spend the account's credit: `send-message`, `send-batch`, `send-decision`, `transcribe-audio`,
+`generate-image`, `generate-speech` and `generate-video`. Their direct MCP tools ask every time through the shared MCP
+guard (the typed actions show more before the person decides). Paid work
+is declared through the typed actions instead: `plan_image`, `plan_speech`, `plan_video`, `plan_transcription`,
+`plan_message`, `plan_batch` and `plan_decision` answer the exact request, target, private payload fields, routing,
+request bound (or length unknown for `audio_url` transcription and unbounded batches), cost statement and unresolved price
+status and touch nothing; `commit_image` and the rest enforce the same request, target and bound and run once on stock
+OpenCode 2.6.7 after the forced confirmation (once in total per commit). A spend commit asks before it runs, even at the
+default `access: "all"`, and `read-only` turns it off. `send-feedback` reaches OpenRouter's team and spends nothing, so it
+asks too.
 
-The plugin sets no spending cap. The OpenRouter key's own cap is the provider-side control. See
-[spending](../guides/spending.md) before a schedule or an automation calls a paid tool.
+A message needs `max_tokens` and a video needs `duration`. Transcription accepts `audio_url` (length unknown in the
+preview) or `audio_base64` with `format`. Batch accepts `/v1/chat/completions`, `/v1/responses`, `/v1/messages`,
+`/v1/embeddings` and `/v1/audio/speech`, passes through extra body fields such as `temperature`, states length unknown
+when no token bound is present, and refuses `model`, `models`, `provider` and `max_completion_tokens`. The decision
+action states an input-character bound. The preview bound is measured in tokens, characters, seconds, bytes, images or
+requests, not dollars; the price status is explicitly unresolved, and no static price or zero placeholder is promised.
+Commit usage is reported when the provider returns exact `total_cost`; when absent or unconvertible, the answer and its
+ids, links and parts are still returned without `usage` (never zero). See
+[spending](../guides/spending.md) before a schedule or an automation calls a paid action.
 
 ## Read the balance
 
@@ -60,7 +74,7 @@ Declare one empty profile per alias and give each alias its own sign-in:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.9",
+      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.0-beta",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} }
@@ -71,5 +85,6 @@ Declare one empty profile per alias and give each alias its own sign-in:
 ```
 
 The aliases become `openrouter-work` and `openrouter-personal`. Call `work` as `tools["openrouter-work"]["list-models"]`
-and `personal` as `tools["openrouter-personal"]["list-models"]`. The plugin's own `probe` is the only method that takes
-an `account`; `status` lists every alias and takes none. More in [accounts](../accounts.md).
+and `personal` as `tools["openrouter-personal"]["list-models"]`. The plugin's own `probe`, `credits` and every
+`plan_*` method take an optional `account`; `status`, `accounts_list` and every `commit_*` take none, and OpenRouter's
+pass-through tools never take one. More in [accounts](../accounts.md).

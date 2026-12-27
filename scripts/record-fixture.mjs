@@ -17,6 +17,9 @@ import { signGrant } from "@we-the-rebel-alliance/plugin-contract/grant"
 import { manifest, packageName } from "../src/manifest.ts"
 import { commit, run, runtimeFor, OPTIONS } from "../test/support/handlers.ts"
 
+/** A fixed clock keeps the synthetic recording reproducible byte for byte. */
+Date.now = () => 1_800_000_000_000
+
 const plan = accountsOf(manifest, OPTIONS)
 if (!plan.ok) throw new Error(plan.problems.join("; "))
 const aliases = plan.value.accounts.map((account) => account.alias)
@@ -133,29 +136,29 @@ const INPUTS = {
   plan_image: { model: "openai/gpt-5-mini", prompt: "A lighthouse at dusk, watercolour.", aspect_ratio: "16:9", resolution: "1K" },
   plan_speech: { model: "mistralai/voxtral-mini-tts-2603", input: "The build is green.", voice: "eleven-alloy" },
   plan_video: { model: "google/veo-3", prompt: "Slow pan over a harbour at dawn.", duration: 8, aspect_ratio: "16:9" },
-  plan_transcription: { model: "openai/whisper-large-v3", audio_url: "https://example.com/clip.mp3", language: "en", timestamps: "segment" },
-  plan_message: { model: "openai/gpt-5-mini", message: "Summarise the release note.", system: "You are terse." },
+  plan_transcription: { model: "openai/whisper-large-v3", audio_base64: "QUJD", format: "wav", language: "en", timestamps: "segment" },
+  plan_message: { model: "openai/gpt-5-mini", message: "Summarise the release note.", system: "You are terse.", max_tokens: 256 },
   plan_batch: {
     endpoint: "/v1/chat/completions",
     model: "openai/gpt-5-mini",
-    requests: [{ custom_id: "req_1", body: { messages: [{ role: "user", content: "Hello" }] } }],
+    requests: [{ custom_id: "req_1", body: { messages: [{ role: "user", content: "Hello" }], max_tokens: 64 } }],
   },
   plan_decision: {
     model: "typesafe/jev-1.13",
-    state: "The build is green and the tests pass.",
-    questions: { release: { type: "noul", instructions: "Should this ship today?", criteria: { true: "Green and reviewed", false: "Anything else" } } },
+    state: "The build is green.",
+    questions: { release: { type: "noul", instructions: "Should this release ship?", criteria: { true: "Green", false: "Not green" } } },
   },
 }
 
 /** The answers the fake vendor gives each tool, so a commit answers what its own tool reports. */
 const ANSWERS = {
-  "generate-image": { data: { id: "gen-img-fixture-1", generation_id: "gen-img-fixture-1" } },
-  "generate-speech": { data: { id: "gen-audio-fixture-1", generation_id: "gen-audio-fixture-1" } },
-  "generate-video": { data: { id: "gen-vid-fixture-1", job_id: "gen-vid-fixture-1", status: "pending", generation_id: "gen-vid-fixture-1" } },
-  "transcribe-audio": { data: { text: "A short fixture transcript.", id: "gen-stt-fixture-1", language: "en" } },
-  "send-message": { data: { id: "gen-chat-fixture-1", generation_id: "gen-chat-fixture-1" } },
-  "send-batch": { data: { id: "batch_fixture_1", status: "validating" } },
-  "send-decision": { data: { id: "gen-decision-fixture-1", generation_id: "gen-decision-fixture-1", answers: { release: { answer: true } } } },
+  "generate-image": { data: { id: "gen-img-fixture-1", generation_id: "gen-img-fixture-1", total_cost: "0.01" } },
+  "generate-speech": { data: { id: "gen-audio-fixture-1", generation_id: "gen-audio-fixture-1", total_cost: "0.01" } },
+  "generate-video": { data: { id: "gen-vid-fixture-1", job_id: "gen-vid-fixture-1", status: "pending", generation_id: "gen-vid-fixture-1", total_cost: "0.01" } },
+  "transcribe-audio": { data: { text: "A short fixture transcript.", id: "gen-stt-fixture-1", language: "en", total_cost: "0.01" } },
+  "send-message": { data: { id: "gen-chat-fixture-1", generation_id: "gen-chat-fixture-1", total_cost: "0.01" } },
+  "send-batch": { data: { id: "batch_fixture_1", status: "validating", total_cost: "0.01" } },
+  "send-decision": { data: { id: "gen-decision-fixture-1", answers: { release: { answer: true } }, total_cost: "0.01" } },
   "get-credits": { data: { total_credits: 20, total_usage: 7.5 } },
 }
 
@@ -187,7 +190,7 @@ if (actions.length > 0) emitted.add("changed")
 const fixture = {
   $comment:
     "Recorded from the plugin's own two-alias runtime against a fake vendor server: OpenCode's MCP list and its tool " +
-    `executors are faked at their documented boundaries, and no live OpenRouter account was available. accounts.real: true makes T1 run the two-account cases against the real ${manifest.plugin.host.tested.join(", ")} ` +
+    `executors are faked at their documented boundaries, and no live OpenRouter account was available. accounts.real: true makes T1 run the two-account cases against the real ${manifest.plugin.host.opencode} ` +
     "host (plugin-contract docs/conformance.md), not a live provider recording. Every action records its preview and " +
     "its commit, and every commit sends the exact vendor input the preview kept. accounts.cursors is empty because the " +
     "plugin declares no events source, so there is no honest cross-account cursor case to record.",

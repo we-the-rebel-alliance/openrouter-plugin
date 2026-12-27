@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import type { Plugin } from "@opencode/plugin"
 import { fileURLToPath } from "node:url"
+import { manifest } from "../../src/manifest.ts"
 import { readSkills, registerSkills } from "../../src/skills.ts"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
@@ -96,6 +97,73 @@ test("a skill file must have the frontmatter shape the plugin registers", () => 
   } finally {
     rmSync(none, { recursive: true, force: true })
   }
+})
+
+test("every skill reference names an installed plugin method or a reviewed MCP tool", () => {
+  const skills = readSkills()
+  for (const skill of skills) {
+    assert.ok(skill.description.length <= 300, `${skill.id} description is ${skill.description.length} characters`)
+    assert.equal(skill.description.includes("\n"), false, `${skill.id} description spans more than one line`)
+    for (const match of skill.content.matchAll(/tools\.openrouter\.([a-z][a-z0-9_]*)/gu)) {
+      const method = match[1] ?? ""
+      assert.ok(Object.hasOwn(manifest.methods, method), `${skill.id} names missing method ${method}`)
+      assert.equal(method.startsWith("mcp:"), false, `${skill.id} names an MCP row as a plugin method`)
+    }
+    for (const match of skill.content.matchAll(/tools\["openrouter(?:-[a-z0-9]+)?"\]\["([a-z0-9-]+)"\]/gu)) {
+      const tool = match[1] ?? ""
+      assert.ok(Object.hasOwn(manifest.methods, `mcp:${tool}`), `${skill.id} names missing MCP tool ${tool}`)
+    }
+  }
+})
+
+test("skills cover catalogue prices, private accounts, bounded billing, refusal recovery and host limits", () => {
+  const byId = new Map(readSkills().map((skill) => [skill.id, skill]))
+  const main = byId.get("openrouter")?.content ?? ""
+  assert.match(main, /list-models/)
+  assert.match(main, /list-model-endpoints/)
+  assert.match(main, /list-providers/)
+  assert.match(main, /prompt and completion\s+prices/)
+  assert.match(main, /private account snapshot/)
+  assert.match(main, /no supported filters or\s+params/)
+  assert.match(main, /declined or blocked change is final/)
+  assert.match(main, /tool OpenRouter adds later is refused until\s+it is reviewed/)
+  assert.match(main, /OpenCode is not 2\.6\.7/)
+  assert.match(main, /`probe`, every `plan_<kind>` and `credits`.*optional `account`/s)
+  assert.match(main, /`accounts_list` and every `commit_<kind>` take none/)
+  assert.match(main, /raw-write permission hook/)
+  assert.match(main, /kind: "unknown", unit: "calls", limit, note/)
+  assert.match(main, /unknown-price\s+`cost` shape/)
+  assert.match(main, /no local host USD ceiling/)
+  assert.match(main, /when `total_cost` is absent or unconvertible, the answer is still returned without\s+`usage`/)
+  const evaluate = byId.get("openrouter-evaluate")?.content ?? ""
+  assert.match(evaluate, /bounded/)
+  assert.match(evaluate, /raw-write permission hook/)
+  assert.match(evaluate, /Never retry a spending call\s+automatically/)
+  assert.match(evaluate, /uncertain/)
+  assert.match(evaluate, /get-generation/)
+  assert.match(evaluate, /another alias after an\s+error/)
+  assert.match(evaluate, /max_tokens/)
+  assert.match(evaluate, /kind: "unknown", unit: "calls", limit, note/)
+  assert.match(evaluate, /no local host USD ceiling/)
+  const images = byId.get("openrouter-images")?.content ?? ""
+  assert.match(images, /plan_image/)
+  assert.match(images, /commit_transcription/)
+  assert.match(images, /get-video/)
+  assert.match(images, /never switch\s+aliases/)
+  assert.match(images, /raw-write permission hook/)
+  assert.match(images, /audio_base64/)
+  assert.match(images, /kind: "unknown", unit: "calls", limit, note/)
+  assert.match(images, /When `total_cost` is absent or unconvertible, the answer is still returned without `usage`/)
+  const troubleshoot = byId.get("openrouter-troubleshoot")?.content ?? ""
+  assert.match(troubleshoot, /ACCOUNT_REQUIRED/)
+  assert.match(troubleshoot, /ACCOUNT_UNKNOWN/)
+  assert.match(troubleshoot, /read `status` again to confirm\s+recovery/)
+  assert.match(troubleshoot, /declined or\s+blocked ask is final/)
+  assert.match(troubleshoot, /tool OpenRouter adds later is refused/)
+  assert.match(troubleshoot, /HOST_UNTESTED/)
+  assert.match(troubleshoot, /nothing was dispatched[\s\S]+outcome is uncertain/)
+  assert.match(troubleshoot, /no local host USD ceiling/)
+  assert.match(troubleshoot, /reconcile with `get-current-key` or `get-credits`/)
 })
 
 test("registerSkills adds every checked skill and returns a disposer", async () => {

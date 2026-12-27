@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { PROBE_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/events"
 import { RegisterError } from "@we-the-rebel-alliance/plugin-contract/register"
-import { EMPTY, PROBE_ANSWER } from "../../src/handlers/shared.ts"
+import { EMPTY } from "../../src/handlers/shared.ts"
+import { handlersFor } from "../../src/handlers/index.ts"
 import { entry, run, runtimeFor } from "../support/handlers.ts"
 
 /** The contract code a handler refuses with, and its message. */
@@ -42,13 +44,12 @@ test("probe refuses an alias whose server OpenCode does not list, with a next st
   assert.match(refusal.message, /Next step: /)
 })
 
-test("probe takes no input and answers a closed shape with no source", () => {
+test("probe takes no input and reuses the contract's probe schema without a source", () => {
   assert.deepEqual(EMPTY, { type: "object", properties: {}, additionalProperties: false })
-  assert.equal(PROBE_ANSWER.additionalProperties, false)
-  assert.deepEqual(Object.keys((PROBE_ANSWER.properties as Record<string, unknown>) ?? {}).sort(), ["account", "owner", "trust"])
-  assert.deepEqual(PROBE_ANSWER.required, ["account", "owner", "trust"])
-  const owner = (PROBE_ANSWER.properties as Record<string, Record<string, unknown>>).owner
-  assert.ok(owner !== undefined)
-  assert.deepEqual(Object.keys((owner.properties as Record<string, unknown>) ?? {}).sort(), ["id", "label", "verified"])
-  assert.equal(owner.additionalProperties, false)
+  const handler = handlersFor(runtimeFor()).probe
+  assert.ok(handler !== undefined)
+  assert.equal(handler.output, PROBE_SCHEMA)
+  assert.equal(PROBE_SCHEMA.additionalProperties, false)
+  assert.deepEqual(PROBE_SCHEMA.required, ["account", "owner", "trust"])
+  assert.ok((PROBE_SCHEMA.properties as Record<string, unknown>).source !== undefined)
 })

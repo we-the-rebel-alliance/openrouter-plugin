@@ -78,6 +78,14 @@ export function optionalProse(input: Readonly<Record<string, unknown>>, field: s
   return requiredProse(input[field], field, max)
 }
 
+/** One required single-line text field of 1 to `max` characters. */
+export function requiredText(input: Readonly<Record<string, unknown>>, field: string, max: number): string {
+  if (!Object.hasOwn(input, field)) {
+    throw invalid(`the ${field} is missing`, `Pass ${field} as text of 1 to ${max} characters.`)
+  }
+  return singleLine(input[field], field, max)
+}
+
 /** One required model slug: no space, no control character, 1 to 200 characters. */
 export function modelOf(value: unknown): string {
   const found = singleLine(value, "model", 200)
@@ -147,6 +155,19 @@ export function optionalInteger(
   if (typeof value !== "number" || !Number.isSafeInteger(value)) throw invalid(`the ${field} is not a whole number`, `Pass ${field} as a whole number from ${min} to ${max}.`)
   if (value < min || value > max) throw invalid(`the ${field} is ${value}, outside ${min} to ${max}`, `Pass ${field} as a whole number from ${min} to ${max}.`)
   return value
+}
+
+/** One required whole number within a closed range. */
+export function requiredInteger(
+  input: Readonly<Record<string, unknown>>,
+  field: string,
+  min: number,
+  max: number,
+): number {
+  if (!Object.hasOwn(input, field)) {
+    throw invalid(`the ${field} is missing`, `Pass ${field} as a whole number from ${min} to ${max}.`)
+  }
+  return optionalInteger(input, field, min, max) as number
 }
 
 /** An optional finite number greater than zero. */

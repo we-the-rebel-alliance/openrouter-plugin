@@ -1,0 +1,96 @@
+{
+  "$comment": "Synthetic-only connection screen fixtures for neutral and alternate deployment brands, requested versus verified scopes, and wrong-account recovery. Scope names are invented screen-flow test values, not a claim about the provider's real OAuth scopes.",
+  "provenance": "synthetic",
+  "target": {
+    "host": "host-harbour",
+    "subject": "subject:ana",
+    "workspace": "workspace:design",
+    "provider": "openrouter",
+    "alias": "work",
+    "attempt": "attempt-1"
+  },
+  "wrongAccountTarget": {
+    "host": "host-harbour",
+    "subject": "subject:ana",
+    "workspace": "workspace:design",
+    "provider": "openrouter",
+    "alias": "personal",
+    "attempt": "attempt-1"
+  },
+  "brands": {
+    "neutral": null,
+    "alternate": {
+      "name": "Harbour Desk",
+      "accent": "#3454bc"
+    }
+  },
+  "cases": [
+    {
+      "name": "review shows the requested scopes before sign-in",
+      "stage": "review",
+      "account": "work",
+      "scopes": ["catalogue:read", "generation:write"],
+      "expect": {
+        "stage": "review",
+        "access": [
+          { "scope": "catalogue:read", "description": "catalogue:read" },
+          { "scope": "generation:write", "description": "generation:write" }
+        ]
+      }
+    },
+    {
+      "name": "connected shows only verified granted scopes",
+      "stage": "connected",
+      "target": "target",
+      "observation": {
+        "target": "target",
+        "state": "ready",
+        "grantedScopes": ["catalogue:read"]
+      },
+      "scopes": ["catalogue:read", "generation:write"],
+      "expect": {
+        "stage": "connected",
+        "access": [{ "scope": "catalogue:read", "description": "catalogue:read" }]
+      }
+    },
+    {
+      "name": "a callback without a fresh verified observation stays verifying",
+      "stage": "connected",
+      "target": "target",
+      "expect": {
+        "stage": "verifying",
+        "access": []
+      }
+    },
+    {
+      "name": "a mismatched alias observation fails instead of connecting another account",
+      "stage": "connected",
+      "target": "target",
+      "observation": {
+        "target": "wrongAccountTarget",
+        "state": "ready",
+        "grantedScopes": ["catalogue:read"]
+      },
+      "expect": {
+        "stage": "failed",
+        "access": []
+      }
+    },
+    {
+      "name": "a cancelled attempt returns to the app without access",
+      "stage": "cancelled",
+      "expect": {
+        "stage": "cancelled",
+        "access": []
+      }
+    },
+    {
+      "name": "unavailable setup gives the host recovery copy",
+      "stage": "unavailable",
+      "expect": {
+        "stage": "unavailable",
+        "access": []
+      }
+    }
+  ]
+}

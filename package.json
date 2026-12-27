@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/openrouter-plugin",
-  "version": "0.0.9",
+  "version": "0.0.0-beta",
   "private": true,
   "description": "OpenRouter's hosted MCP tools for an OpenCode agent: models, pricing, credit, generations, media and feedback",
   "license": "MIT",
@@ -34,7 +34,7 @@
     "LICENSE"
   ],
   "capabilities": {
-    "version": 1,
+    "version": 2,
     "plugin": {
       "name": "openrouter",
       "title": "OpenRouter",
@@ -59,11 +59,8 @@
         }
       ],
       "host": {
-        "opencode": ">=2.5.1 <2.7.0",
-        "tested": [
-          "2.6.4",
-          "2.5.1"
-        ]
+        "opencode": "2.6.7",
+        "tested": []
       }
     },
     "accounts": {
@@ -94,7 +91,7 @@
             "properties": {
               "credential": {
                 "type": "object",
-                "description": "Long-lived OpenRouter API key descriptor ({ kind: \"env\", name } or { kind: \"pasted\", value }) that survives VM hibernation.",
+                "description": "Long-lived OpenRouter API key descriptor ({ kind: \"env\", name } or { kind: \"pasted\", value }) that survives VM hibernation. Never put a key in tool input or status.",
                 "properties": {
                   "kind": {
                     "type": "string",
@@ -117,7 +114,7 @@
               },
               "apiKeyEnv": {
                 "type": "string",
-                "description": "Environment variable carrying an OpenRouter API key for long-lived auth without OAuth expiry."
+                "description": "Environment variable carrying an OpenRouter API key for long-lived headless auth without OAuth expiry."
               },
               "oauth": {
                 "type": "object",
@@ -161,7 +158,7 @@
         "allowUntestedHost": {
           "type": "boolean",
           "default": false,
-          "description": "Start outside the tested OpenCode range."
+          "description": "Accepted and has no effect. The plugin starts on any OpenCode version; status reports versions other than 2.6.7 as untested."
         }
       },
       "additionalProperties": false
@@ -406,11 +403,6 @@
         ],
         "effect": "ask"
       },
-      "mcp:*": {
-        "class": "write",
-        "accounts": "optional",
-        "effect": "ask"
-      },
       "plan_image": {
         "class": "read",
         "accounts": "optional",
@@ -539,20 +531,21 @@
         "cost": {
           "class": "free"
         },
-        "maxBytes": 65536
+        "maxBytes": 65536,
+        "category": "work",
+        "private": true
       }
     ],
     "actions": [
       {
         "id": "openrouter.image",
         "title": "Generate an image",
-        "description": "Generate one image on this account's credit after showing the model, the prompt, the reference images and the cost.",
+        "description": "Generate one image on this account's credit after showing the exact request, target, private payload, routing, hard request bound and price status including the model, the prompt and any reference images.",
         "appliesTo": {
           "sources": [
             "openrouter.credits"
           ]
         },
-        "effect": "spend",
         "preview": "plan_image",
         "commit": "commit_image",
         "input": {
@@ -670,6 +663,12 @@
               "maxLength": 200,
               "title": "Job"
             },
+            "batch_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Batch"
+            },
             "status": {
               "type": "string",
               "minLength": 1,
@@ -680,12 +679,97 @@
               "type": "string",
               "title": "Text"
             },
+            "links": {
+              "type": "array",
+              "title": "Links",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "required": [
+                  "field",
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "parts": {
+              "type": "array",
+              "title": "Media parts",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "part": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "field",
+                  "part"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "title": "Note"
+            },
             "trust": {
               "type": "string",
               "enum": [
                 "untrusted"
               ],
               "title": "Trust"
+            },
+            "target": {
+              "type": "object",
+              "title": "Target"
+            },
+            "request": {
+              "type": "object",
+              "title": "Exact request"
+            },
+            "private_payload": {
+              "type": "array",
+              "title": "Private payload fields",
+              "items": {
+                "type": "string"
+              }
+            },
+            "routing": {
+              "type": "string",
+              "title": "Routing"
+            },
+            "spend_bound": {
+              "type": "object",
+              "title": "Hard spend bound"
+            },
+            "price": {
+              "type": "object",
+              "title": "Price status"
+            },
+            "cost_detail": {
+              "type": "string",
+              "title": "Cost disclosure"
+            },
+            "usage": {
+              "type": "object",
+              "title": "Usage"
             }
           },
           "required": [
@@ -694,18 +778,21 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "spend"
+        ],
+        "reversible": false
       },
       {
         "id": "openrouter.speech",
         "title": "Generate speech",
-        "description": "Synthesise speech on this account's credit after showing the model, the voice, the text and the cost.",
+        "description": "Synthesise speech on this account's credit after showing the exact request, target, private payload, routing, hard request bound and price status including the model, the voice and the text.",
         "appliesTo": {
           "sources": [
             "openrouter.credits"
           ]
         },
-        "effect": "spend",
         "preview": "plan_speech",
         "commit": "commit_speech",
         "input": {
@@ -791,6 +878,12 @@
               "maxLength": 200,
               "title": "Job"
             },
+            "batch_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Batch"
+            },
             "status": {
               "type": "string",
               "minLength": 1,
@@ -801,12 +894,97 @@
               "type": "string",
               "title": "Text"
             },
+            "links": {
+              "type": "array",
+              "title": "Links",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "required": [
+                  "field",
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "parts": {
+              "type": "array",
+              "title": "Media parts",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "part": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "field",
+                  "part"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "title": "Note"
+            },
             "trust": {
               "type": "string",
               "enum": [
                 "untrusted"
               ],
               "title": "Trust"
+            },
+            "target": {
+              "type": "object",
+              "title": "Target"
+            },
+            "request": {
+              "type": "object",
+              "title": "Exact request"
+            },
+            "private_payload": {
+              "type": "array",
+              "title": "Private payload fields",
+              "items": {
+                "type": "string"
+              }
+            },
+            "routing": {
+              "type": "string",
+              "title": "Routing"
+            },
+            "spend_bound": {
+              "type": "object",
+              "title": "Hard spend bound"
+            },
+            "price": {
+              "type": "object",
+              "title": "Price status"
+            },
+            "cost_detail": {
+              "type": "string",
+              "title": "Cost disclosure"
+            },
+            "usage": {
+              "type": "object",
+              "title": "Usage"
             }
           },
           "required": [
@@ -815,18 +993,21 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "spend"
+        ],
+        "reversible": false
       },
       {
         "id": "openrouter.video",
         "title": "Start a video job",
-        "description": "Start one video job on this account's credit after showing the model, the prompt, the frames and the cost.",
+        "description": "Start one video job on this account's credit after showing the exact request, target, private payload, routing, hard request bound and price status including the model, the prompt and any frame images.",
         "appliesTo": {
           "sources": [
             "openrouter.credits"
           ]
         },
-        "effect": "spend",
         "preview": "plan_video",
         "commit": "commit_video",
         "input": {
@@ -850,7 +1031,7 @@
               "type": "integer",
               "title": "Duration",
               "minimum": 1,
-              "description": "The length in seconds, within the model's own range."
+              "description": "Required length in seconds, within the model's own range; it is the hard video-second bound."
             },
             "resolution": {
               "type": "string",
@@ -923,7 +1104,8 @@
             }
           },
           "required": [
-            "model"
+            "model",
+            "duration"
           ],
           "additionalProperties": false
         },
@@ -959,6 +1141,12 @@
               "maxLength": 200,
               "title": "Job"
             },
+            "batch_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Batch"
+            },
             "status": {
               "type": "string",
               "minLength": 1,
@@ -969,12 +1157,97 @@
               "type": "string",
               "title": "Text"
             },
+            "links": {
+              "type": "array",
+              "title": "Links",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "required": [
+                  "field",
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "parts": {
+              "type": "array",
+              "title": "Media parts",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "part": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "field",
+                  "part"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "title": "Note"
+            },
             "trust": {
               "type": "string",
               "enum": [
                 "untrusted"
               ],
               "title": "Trust"
+            },
+            "target": {
+              "type": "object",
+              "title": "Target"
+            },
+            "request": {
+              "type": "object",
+              "title": "Exact request"
+            },
+            "private_payload": {
+              "type": "array",
+              "title": "Private payload fields",
+              "items": {
+                "type": "string"
+              }
+            },
+            "routing": {
+              "type": "string",
+              "title": "Routing"
+            },
+            "spend_bound": {
+              "type": "object",
+              "title": "Hard spend bound"
+            },
+            "price": {
+              "type": "object",
+              "title": "Price status"
+            },
+            "cost_detail": {
+              "type": "string",
+              "title": "Cost disclosure"
+            },
+            "usage": {
+              "type": "object",
+              "title": "Usage"
             }
           },
           "required": [
@@ -983,18 +1256,21 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "spend"
+        ],
+        "reversible": false
       },
       {
         "id": "openrouter.transcription",
         "title": "Transcribe audio",
-        "description": "Transcribe audio on this account's credit after showing the model, the audio source, the format and the cost.",
+        "description": "Transcribe audio on this account's credit after showing the exact request, target, private payload, routing, request bound (length unknown for audio_url) and price status.",
         "appliesTo": {
           "sources": [
             "openrouter.credits"
           ]
         },
-        "effect": "spend",
         "preview": "plan_transcription",
         "commit": "commit_transcription",
         "input": {
@@ -1012,11 +1288,12 @@
               "type": "string",
               "title": "Audio URL",
               "maxLength": 2048,
-              "description": "The https URL of the audio; preferred over audio_base64."
+              "description": "The https or data URL of the audio; length unknown at preview."
             },
             "audio_base64": {
               "type": "string",
               "title": "Audio bytes",
+              "minLength": 4,
               "maxLength": 44000,
               "description": "Base64 audio for small clips only; it requires format."
             },
@@ -1032,7 +1309,7 @@
                 "webm",
                 "aac"
               ],
-              "description": "The audio container; required with audio_base64, and inferred otherwise."
+              "description": "The audio container; required with audio_base64, and optional with audio_url."
             },
             "language": {
               "type": "string",
@@ -1092,6 +1369,12 @@
               "maxLength": 200,
               "title": "Job"
             },
+            "batch_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Batch"
+            },
             "status": {
               "type": "string",
               "minLength": 1,
@@ -1102,12 +1385,97 @@
               "type": "string",
               "title": "Text"
             },
+            "links": {
+              "type": "array",
+              "title": "Links",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "required": [
+                  "field",
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "parts": {
+              "type": "array",
+              "title": "Media parts",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "part": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "field",
+                  "part"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "title": "Note"
+            },
             "trust": {
               "type": "string",
               "enum": [
                 "untrusted"
               ],
               "title": "Trust"
+            },
+            "target": {
+              "type": "object",
+              "title": "Target"
+            },
+            "request": {
+              "type": "object",
+              "title": "Exact request"
+            },
+            "private_payload": {
+              "type": "array",
+              "title": "Private payload fields",
+              "items": {
+                "type": "string"
+              }
+            },
+            "routing": {
+              "type": "string",
+              "title": "Routing"
+            },
+            "spend_bound": {
+              "type": "object",
+              "title": "Hard spend bound"
+            },
+            "price": {
+              "type": "object",
+              "title": "Price status"
+            },
+            "cost_detail": {
+              "type": "string",
+              "title": "Cost disclosure"
+            },
+            "usage": {
+              "type": "object",
+              "title": "Usage"
             }
           },
           "required": [
@@ -1116,18 +1484,21 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "spend"
+        ],
+        "reversible": false
       },
       {
         "id": "openrouter.message",
         "title": "Send a chat message",
-        "description": "Run one chat completion on this account's credit after showing the model, the message and the routing.",
+        "description": "Run one chat completion on this account's credit after showing the exact request, target, private payload, routing, hard request bound and price status including the model, the message and the routing.",
         "appliesTo": {
           "sources": [
             "openrouter.credits"
           ]
         },
-        "effect": "spend",
         "preview": "plan_message",
         "commit": "commit_message",
         "input": {
@@ -1227,7 +1598,7 @@
               "type": "integer",
               "title": "Max tokens",
               "minimum": 1,
-              "description": "Cap the total tokens generated, including reasoning."
+              "description": "Required hard bound on total tokens generated, including reasoning."
             },
             "timeout_ms": {
               "type": "integer",
@@ -1238,7 +1609,8 @@
           },
           "required": [
             "model",
-            "message"
+            "message",
+            "max_tokens"
           ],
           "additionalProperties": false
         },
@@ -1274,6 +1646,12 @@
               "maxLength": 200,
               "title": "Job"
             },
+            "batch_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Batch"
+            },
             "status": {
               "type": "string",
               "minLength": 1,
@@ -1290,6 +1668,41 @@
                 "untrusted"
               ],
               "title": "Trust"
+            },
+            "target": {
+              "type": "object",
+              "title": "Target"
+            },
+            "request": {
+              "type": "object",
+              "title": "Exact request"
+            },
+            "private_payload": {
+              "type": "array",
+              "title": "Private payload fields",
+              "items": {
+                "type": "string"
+              }
+            },
+            "routing": {
+              "type": "string",
+              "title": "Routing"
+            },
+            "spend_bound": {
+              "type": "object",
+              "title": "Hard spend bound"
+            },
+            "price": {
+              "type": "object",
+              "title": "Price status"
+            },
+            "cost_detail": {
+              "type": "string",
+              "title": "Cost disclosure"
+            },
+            "usage": {
+              "type": "object",
+              "title": "Usage"
             }
           },
           "required": [
@@ -1298,18 +1711,21 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "spend"
+        ],
+        "reversible": false
       },
       {
         "id": "openrouter.batch",
         "title": "Submit a batch",
-        "description": "Submit one inference batch on this account's credit after showing the endpoint, the model and every request.",
+        "description": "Submit one inference batch on this account's credit after showing the exact request, target, private payload, routing, request bound (length unknown when unbounded) and price status.",
         "appliesTo": {
           "sources": [
             "openrouter.credits"
           ]
         },
-        "effect": "spend",
         "preview": "plan_batch",
         "commit": "commit_batch",
         "input": {
@@ -1353,7 +1769,7 @@
                   "body": {
                     "type": "object",
                     "title": "Body",
-                    "description": "The request body exactly as you would POST it to the endpoint, without model."
+                    "description": "The request body for the endpoint (additional fields such as temperature are passed through); model, models, provider and max_completion_tokens are refused."
                   }
                 },
                 "required": [
@@ -1362,7 +1778,7 @@
                 ],
                 "additionalProperties": false
               },
-              "description": "The requests to run; all share the same endpoint and model."
+              "description": "The requests to run; all share the same endpoint and model. Missing token bounds report length unknown."
             },
             "provider_only": {
               "type": "array",
@@ -1414,6 +1830,12 @@
               "maxLength": 200,
               "title": "Job"
             },
+            "batch_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Batch"
+            },
             "status": {
               "type": "string",
               "minLength": 1,
@@ -1430,6 +1852,41 @@
                 "untrusted"
               ],
               "title": "Trust"
+            },
+            "target": {
+              "type": "object",
+              "title": "Target"
+            },
+            "request": {
+              "type": "object",
+              "title": "Exact request"
+            },
+            "private_payload": {
+              "type": "array",
+              "title": "Private payload fields",
+              "items": {
+                "type": "string"
+              }
+            },
+            "routing": {
+              "type": "string",
+              "title": "Routing"
+            },
+            "spend_bound": {
+              "type": "object",
+              "title": "Hard spend bound"
+            },
+            "price": {
+              "type": "object",
+              "title": "Price status"
+            },
+            "cost_detail": {
+              "type": "string",
+              "title": "Cost disclosure"
+            },
+            "usage": {
+              "type": "object",
+              "title": "Usage"
             }
           },
           "required": [
@@ -1438,18 +1895,21 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "spend"
+        ],
+        "reversible": false
       },
       {
         "id": "openrouter.decision",
         "title": "Ask for a decision",
-        "description": "Run one decision request on this account's credit after showing the model, the state and every question.",
+        "description": "Run one decision request on this account's credit after showing the exact request, target, private payload, routing, hard request bound and price status including the model, the state and every question.",
         "appliesTo": {
           "sources": [
             "openrouter.credits"
           ]
         },
-        "effect": "spend",
         "preview": "plan_decision",
         "commit": "commit_decision",
         "input": {
@@ -1470,6 +1930,7 @@
             "questions": {
               "type": "object",
               "title": "Questions",
+              "description": "A map of question id to question.",
               "additionalProperties": {
                 "type": "object",
                 "properties": {
@@ -1492,6 +1953,7 @@
                     "description": "What to answer about the state."
                   },
                   "criteria": {
+                    "title": "Criteria",
                     "description": "The kind's own criteria: a true and false pair, an option map, an ordered rubric, or nothing for a box or a noul."
                   }
                 },
@@ -1500,8 +1962,7 @@
                   "instructions"
                 ],
                 "additionalProperties": false
-              },
-              "description": "A map of question id to question."
+              }
             },
             "provider": {
               "description": "Provider routing, with the same shape as a chat completion's provider object.",
@@ -1598,6 +2059,12 @@
               "maxLength": 200,
               "title": "Job"
             },
+            "batch_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Batch"
+            },
             "status": {
               "type": "string",
               "minLength": 1,
@@ -1614,6 +2081,41 @@
                 "untrusted"
               ],
               "title": "Trust"
+            },
+            "target": {
+              "type": "object",
+              "title": "Target"
+            },
+            "request": {
+              "type": "object",
+              "title": "Exact request"
+            },
+            "private_payload": {
+              "type": "array",
+              "title": "Private payload fields",
+              "items": {
+                "type": "string"
+              }
+            },
+            "routing": {
+              "type": "string",
+              "title": "Routing"
+            },
+            "spend_bound": {
+              "type": "object",
+              "title": "Hard spend bound"
+            },
+            "price": {
+              "type": "object",
+              "title": "Price status"
+            },
+            "cost_detail": {
+              "type": "string",
+              "title": "Cost disclosure"
+            },
+            "usage": {
+              "type": "object",
+              "title": "Usage"
             }
           },
           "required": [
@@ -1622,7 +2124,11 @@
             "trust"
           ],
           "additionalProperties": false
-        }
+        },
+        "effects": [
+          "spend"
+        ],
+        "reversible": false
       }
     ],
     "events": {
@@ -1643,10 +2149,10 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@opencode/plugin": "2.6.4",
-    "@opencode/sdk": "2.6.4",
+    "@opencode/plugin": "2.6.7",
+    "@opencode/sdk": "2.6.7",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.1",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"

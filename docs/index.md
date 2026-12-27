@@ -1,10 +1,11 @@
 # OpenRouter plugin
 
-OpenRouter's hosted MCP tools for an OpenCode agent. A person signs in to one or more OpenRouter accounts, and their
-agent reads models, prices, credit and generations and sends messages, media and feedback with OpenRouter's own tools,
-passed through unchanged. The plugin adds named accounts, the permission rules, `status`, `accounts_list`, `probe`,
-`credits`, seven typed preview-then-commit spend actions, one `openrouter.credits` source, one `changed` bus event and
-this documentation. OpenRouter's MCP server holds every credential; the plugin holds none.
+OpenRouter's hosted MCP tools for an OpenCode agent. A person signs in to one or more OpenRouter accounts through
+OpenCode's MCP OAuth, and their agent reads models, prices, credit and generations and sends bounded messages, media and
+feedback. The plugin adds named accounts, the permission rules, `status`, `accounts_list`, `probe`, `credits`, seven
+typed preview-then-commit spend actions, one `openrouter.credits` source, one `changed` bus event and this
+documentation. OpenCode and OpenRouter's MCP server hold every credential; a headless API key is passed only to the
+host's remote MCP config and never exposed in an answer.
 
 It is for a person who works with OpenRouter models and wants their agent to compare them, read the account's credit and
 generations, and send messages or media in the same session as their other work.
@@ -21,9 +22,12 @@ generations, and send messages or media in the same session as their other work.
 - Compare models, endpoints, providers, prices and rankings from OpenRouter's live catalogue.
 - Read the account's credit, key, presets, batches, generations and video jobs, and the credit remaining as a
   `openrouter.credits` metric snapshot.
-- Generate images, speech and video, and transcribe audio, where the sign-in and the account's credit allow it, through
-  a typed `plan_<kind>` preview and a `commit_<kind>` that runs the vendor's one tool once.
-- Send a message, a batch or a decision to a model, and send feedback about a generation to OpenRouter's team.
+- Generate images, speech and video, and transcribe audio, where the sign-in and the account's credit allow it,
+  through typed previews that show the exact request, target, private payload, routing, request bound (or length
+  unknown for `audio_url`) and unresolved price status; a paid commit runs once on stock OpenCode 2.6.7 after confirmation
+  (no pricing or key-limit pre-read and no local host USD ceiling).
+- Send a bounded chat message, canonical batch or decision request to a model, and send feedback about a generation to
+  OpenRouter's team.
 - Serve several OpenRouter accounts at once, each with its own sign-in and its own access rules.
 - Report every alias's state and the one next step, with `status` and `probe`, and refresh a dashboard with the
   `changed` event a commit emits.

@@ -1,0 +1,156 @@
+{
+  "$comment": "Synthetic-only provider double data. Models, providers, prices and account balances are invented and no live provider response, real account or credential appears here.",
+  "provenance": "synthetic",
+  "accounts": {
+    "work": {
+      "total_credits": 20,
+      "total_usage": 7.5,
+      "remaining": 12.5
+    },
+    "personal": {
+      "total_credits": 5,
+      "total_usage": 5,
+      "remaining": 0
+    }
+  },
+  "models": [
+    {
+      "id": "synthetic/atlas-1",
+      "name": "Atlas One",
+      "input_modalities": ["text", "image"],
+      "output_modalities": ["text", "image"],
+      "context_length": 128000,
+      "pricing": {
+        "prompt": "0.000001",
+        "completion": "0.000003",
+        "image": "0.04"
+      }
+    },
+    {
+      "id": "synthetic/echo-mini",
+      "name": "Echo Mini",
+      "input_modalities": ["text"],
+      "output_modalities": ["text"],
+      "context_length": 32000,
+      "pricing": {
+        "prompt": "0.0000002",
+        "completion": "0.0000006"
+      }
+    },
+    {
+      "id": "synthetic/tide-speech",
+      "name": "Tide Speech",
+      "input_modalities": ["text"],
+      "output_modalities": ["audio"],
+      "context_length": 8000,
+      "pricing": {
+        "prompt": "0.0000004",
+        "completion": "0.000001",
+        "audio": "0.00002"
+      }
+    }
+  ],
+  "endpoints": {
+    "synthetic/atlas-1": [
+      {
+        "provider": "harbour-fast",
+        "quantization": "bf16",
+        "context_length": 128000,
+        "pricing": {
+          "prompt": "0.0000012",
+          "completion": "0.0000036",
+          "image": "0.05"
+        },
+        "latency_ms": 420,
+        "uptime_percent": 99.9
+      },
+      {
+        "provider": "harbour-cheap",
+        "quantization": "int8",
+        "context_length": 128000,
+        "pricing": {
+          "prompt": "0.0000008",
+          "completion": "0.0000024",
+          "image": "0.04"
+        },
+        "latency_ms": 810,
+        "uptime_percent": 99.2
+      }
+    ],
+    "synthetic/echo-mini": [
+      {
+        "provider": "harbour-cheap",
+        "quantization": "int8",
+        "context_length": 32000,
+        "pricing": {
+          "prompt": "0.0000002",
+          "completion": "0.0000006"
+        },
+        "latency_ms": 260,
+        "uptime_percent": 99.7
+      }
+    ],
+    "synthetic/tide-speech": [
+      {
+        "provider": "harbour-fast",
+        "quantization": "bf16",
+        "context_length": 8000,
+        "pricing": {
+          "prompt": "0.0000004",
+          "completion": "0.000001",
+          "audio": "0.00002"
+        },
+        "latency_ms": 300,
+        "uptime_percent": 99.8
+      }
+    ]
+  },
+  "providers": [
+    {
+      "id": "harbour-fast",
+      "name": "Harbour Fast",
+      "latency_ms": 420,
+      "uptime_percent": 99.9
+    },
+    {
+      "id": "harbour-cheap",
+      "name": "Harbour Cheap",
+      "latency_ms": 810,
+      "uptime_percent": 99.2
+    }
+  ],
+  "paid": {
+    "work": {
+      "generate-image": {
+        "data": {
+          "id": "gen-synthetic-image-1",
+          "generation_id": "gen-synthetic-image-1",
+          "total_cost": 0.04
+        }
+      },
+      "get-generation": {
+        "data": {
+          "id": "gen-synthetic-image-1",
+          "total_cost": 0.04,
+          "provider_name": "harbour-cheap"
+        }
+      }
+    },
+    "personal": {
+      "generate-image": {
+        "data": {
+          "id": "gen-synthetic-personal-1",
+          "generation_id": "gen-synthetic-personal-1",
+          "total_cost": 0.04
+        }
+      },
+      "get-generation": {
+        "data": {
+          "id": "gen-synthetic-personal-1",
+          "total_cost": 0.04,
+          "provider_name": "harbour-fast"
+        }
+      }
+    }
+  }
+}

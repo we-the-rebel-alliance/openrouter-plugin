@@ -1,5 +1,5 @@
 /**
- * The per-alias MCP servers must be registered in the real OpenCode 2.6.4 host.
+ * The per-alias MCP servers must be registered in the real OpenCode 2.6.7 host.
  *
  * The contract's `createHost` cannot see `mcp.list`, so this test drives `@opencode/sdk` directly with an empty temporary
  * project and an isolated `HOME`/`XDG_*`. It records what the plugin passes to `ctx.mcp.transform` and checks the host's
@@ -20,7 +20,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url))
 const entry = join(root, "dist", "index.js")
 
 /** One server config the plugin set, as recorded from the transform editor. */
-type RecordedConfig = { readonly type?: unknown; readonly url?: unknown; readonly oauth?: unknown }
+type RecordedConfig = { readonly type?: unknown; readonly url?: unknown; readonly oauth?: unknown; readonly headers?: unknown }
 
 /** Poll with a bound; the SDK activates a plugin after the first prompt. */
 async function until(check: () => Promise<boolean>, timeoutMs = 30_000): Promise<boolean> {
@@ -80,7 +80,7 @@ async function activated(options: Readonly<Record<string, unknown>>, directory: 
   const host = await sdk.OpenCode.create({
     plugins: [wrapped],
     config: { directory },
-    app: { name: "opencode", version: "2.6.4" },
+    app: { name: "opencode", version: "2.6.7" },
     log: { level: "error", emit: () => undefined },
   })
   try {
@@ -136,30 +136,28 @@ test("the host lists the default and per-alias MCP servers at the vendor URL", a
       await aliasHost.close()
     }
 
-    const apiKeyProject = join(workspace, "apikey")
-    mkdirSync(apiKeyProject)
-    const previousKey = process.env.OPENROUTER_TEST_KEY
-    const testKey = ["or", "key", "host"].join("-")
-    process.env.OPENROUTER_TEST_KEY = testKey
-    const apiKeyServers = new Map<string, RecordedConfig>()
-    const apiKeyHost = await activated(
-      { accounts: { key: { credential: { kind: "env", name: "OPENROUTER_TEST_KEY" } } } },
-      apiKeyProject,
-      apiKeyServers,
+    const overridesProject = join(workspace, "overrides")
+    mkdirSync(overridesProject)
+    const overrideServers = new Map<string, RecordedConfig>()
+    const overrideHost = await activated(
+      { accounts: { work: { oauth: { redirect_uri: "http://127.0.0.1:9050/callback" } } } },
+      overridesProject,
+      overrideServers,
     )
     try {
-      const list = await apiKeyHost.mcp.list({ location: { directory: apiKeyProject } })
-      assert.ok(list.data.some((item: { name: string }) => item.name === "openrouter-key"), "the host lists no api-key openrouter-key server")
-      assert.deepEqual(apiKeyServers.get("openrouter-key"), {
+      const list = await overrideHost.mcp.list({ location: { directory: overridesProject } })
+      assert.ok(list.data.some((item: { name: string }) => item.name === "openrouter-work"), "the host lists no openrouter-work server")
+      assert.deepEqual(overrideServers.get("openrouter-work"), {
         type: "remote",
         url: MCP_URL,
-        oauth: false,
-        headers: { Authorization: `Bearer ${testKey}` },
+        oauth: { redirect_uri: "http://127.0.0.1:9050/callback" },
       })
+      for (const name of ["openrouter-work"]) {
+        const recorded = overrideServers.get(name)
+        assert.equal(recorded !== undefined && "headers" in recorded, false, "the plugin supplies no Authorization header")
+      }
     } finally {
-      await apiKeyHost.close()
-      if (previousKey === undefined) delete process.env.OPENROUTER_TEST_KEY
-      else process.env.OPENROUTER_TEST_KEY = previousKey
+      await overrideHost.close()
     }
   } finally {
     for (const key of environment) {

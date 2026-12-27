@@ -1,5 +1,5 @@
 /**
- * The remaining capability surface on the real OpenCode 2.6.4 host.
+ * The remaining capability surface on the real OpenCode 2.6.7 host.
  *
  * The contract's `createHost` loads the built entry in the embedded host with two aliases. A status reason is read from
  * OpenCode's own server list, so "OpenCode lists no such server" would mean the per-alias entry was never registered;
@@ -28,7 +28,7 @@ interface ProbeAnswer {
   readonly trust: string
 }
 
-test("status, probe and both per-alias server entries answer on the real 2.5.1 host", async () => {
+test("status, probe and both per-alias server entries answer on the real 2.6.7 host", async () => {
   const project = mkdtempSync(join(tmpdir(), "openrouter-parity-"))
   const environment = ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"] as const
   const saved = new Map(environment.map((key) => [key, process.env[key]]))
@@ -40,7 +40,7 @@ test("status, probe and both per-alias server entries answer on the real 2.5.1 h
 
   const host = await createHost({
     directory: root,
-    version: "2.6.4",
+    version: "2.6.7",
     pluginId: "openrouter",
     options: { accounts: { work: {}, personal: {} } },
     timeoutMs: 30_000,
@@ -97,12 +97,34 @@ test("status, probe and both per-alias server entries answer on the real 2.5.1 h
     const preview = await host.call("plan_image", { account: "work", model: "openai/gpt-5-mini", prompt: "A lighthouse." })
     assert.equal(preview.ok, true)
     if (!preview.ok) return
-    const planned = preview.output as { planId: string; method: string; changes: string[]; cost: string; trust: string }
+    const planned = preview.output as {
+      planId: string
+      method: string
+      changes: string[]
+      cost: { readonly kind: "unknown"; readonly unit: "calls"; readonly limit?: number; readonly note?: string }
+      trust: string
+      output: {
+        target: { account: string }
+        request: Record<string, unknown>
+        spend_bound: { unit: string; max: number }
+        cost_detail: string
+      }
+    }
     assert.equal(planned.method, "commit_image")
     assert.match(planned.planId, /^[A-Za-z0-9_-]{10,}$/)
     assert.ok(planned.changes.length > 0 && planned.changes.every((line) => line.length <= 500))
-    assert.match(planned.cost, /bills this account's OpenRouter credit/)
+    assert.deepEqual(planned.cost, {
+      kind: "unknown",
+      unit: "calls",
+      limit: 1,
+      note: "OpenRouter's USD price is unknown at preview; one vendor call is bounded by spend_bound.",
+    })
+    assert.match(planned.output.cost_detail, /Hard request bound/)
+    assert.match(planned.output.cost_detail, /runs the confirmed OpenRouter tool once/)
     assert.equal(planned.trust, "untrusted")
+    assert.equal(planned.output.target.account, "work")
+    assert.deepEqual(planned.output.request, { model: "openai/gpt-5-mini", prompt: "A lighthouse." })
+    assert.deepEqual([planned.output.spend_bound.unit, planned.output.spend_bound.max], ["images", 1])
   } finally {
     await host.close()
     for (const key of environment) {

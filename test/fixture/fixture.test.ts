@@ -95,7 +95,7 @@ test("the recorded status is what the status handler answers today", async () =>
 })
 
 test("the fixture records a preview and a commit for every non-local action", () => {
-  const declared = manifest.actions.filter((action) => action.effect !== "local").map((action) => action.id)
+  const declared = manifest.actions.filter((action) => !action.effects.includes("local")).map((action) => action.id)
   assert.deepEqual(fixture.actions.map((item) => item.id).sort(), declared.sort())
   for (const item of fixture.actions) {
     assert.equal(item.preview.answer.trust, "untrusted", item.id)

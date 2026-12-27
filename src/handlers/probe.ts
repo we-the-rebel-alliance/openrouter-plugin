@@ -1,6 +1,7 @@
 /** `probe`: which OpenCode MCP server an account signs in to. It reads no OpenRouter content. */
+import { PROBE_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/events"
 import { refusal, RegisterError, type MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
-import { EMPTY, PROBE_ANSWER } from "./shared.ts"
+import { EMPTY } from "./shared.ts"
 import { serverLabel, serverName } from "../provider/mcp.ts"
 import type { HandlerRuntime } from "./index.ts"
 
@@ -12,7 +13,7 @@ export function probeHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description: "Report which OpenCode MCP server an account signs in to. It reads no OpenRouter content.",
     input: EMPTY,
-    output: PROBE_ANSWER,
+    output: PROBE_SCHEMA,
     async run(_input, call) {
       const name = serverName(call.account)
       const entry = await runtime.provider.server(name)

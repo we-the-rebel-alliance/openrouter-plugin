@@ -1,7 +1,7 @@
 # Release
 
-A release is the tag `v<version>` on a `master` commit whose CI passed. Only the owner decides a release; an agent
-never pushes a tag on its own.
+An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. `v0.0.0-beta` is a beta release for
+OpenCode 2.6.7.
 
 ## Prepare
 
@@ -18,8 +18,8 @@ Merge it only when the pull request's checks are green.
 The owner pushes the tag after `master`'s CI passed:
 
 ```sh
-git tag vX.Y.Z
-git push origin vX.Y.Z
+git tag -a v0.0.0-beta -m "v0.0.0-beta"
+git push origin v0.0.0-beta
 ```
 
 The Release workflow calls `reusable-plugin-release.yml` from `we-the-rebel-alliance/.github`, pinned to the reviewed
@@ -32,4 +32,4 @@ GitHub Release. The release carries:
   `sha256sum -c SHA256SUMS` passes in the folder a person downloads.
 
 Nothing is published to npm. A consumer pins the tag,
-`github:we-the-rebel-alliance/openrouter-plugin#vX.Y.Z`, and the committed `dist/index.js` is what the tag installs.
+`github:we-the-rebel-alliance/openrouter-plugin#v0.0.0-beta`, and the committed `dist/index.js` is what the tag installs.

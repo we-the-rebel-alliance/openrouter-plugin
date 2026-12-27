@@ -1,22 +1,24 @@
 /**
- * The tool runner: OpenRouter's own hosted MCP tools, run through OpenCode's executors.
+ * The tool runner: OpenRouter's own hosted MCP tools through OpenCode's public executors, and the typed paid boundary.
  *
  * OpenCode registers one remote MCP server per account alias, named `openrouter` for `default` and `openrouter-<alias>`
- * otherwise, and gives each vendor tool the id `<server>_<tool>`. This module looks that executor up by those names and
- * runs it with the caller's own context, so the session's rules still apply and the plugin holds no credential. It never
- * calls the vendor itself and never reads a token: the host owns both.
+ * otherwise, and gives each vendor tool the id `<server>_<tool>`. Tools run through that executor with the caller's own
+ * context, so the session's rules still apply and the plugin holds no credential.
  *
- * A preview never reaches this module. Only a commit runs a vendor tool, after the person confirmed the plan the preview
- * answered, so a paid or mutating call happens exactly once and only for the account the plan was made for.
+ * Each action-backed raw write asks every time through the shared MCP guard on a direct call.
+ * A declared action's commit runs its vendor tool under a fresh inner call id dispatched to the guard, so the commit
+ * asks once in total and every direct raw write keeps asking.
  */
+import { randomUUID } from "node:crypto"
 import type { ToolContext } from "@opencode/plugin/promise/tool"
-import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
+import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
+import { DECLINED_NEXT_STEP, type McpActionAllowance, type MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { ToolError, signInNext } from "./errors.ts"
 import { serverName, type McpStatus } from "./mcp.ts"
 
 /** What the host's MCP tool executor returns, as much of it as this plugin reads. */
 export interface ToolResult {
-  readonly content?: string | readonly { readonly type?: string; readonly text?: string }[]
+  readonly content?: string | readonly { readonly type?: string; readonly text?: string; readonly [key: string]: unknown }[]
   readonly output?: unknown
 }
 
@@ -42,10 +44,23 @@ interface ServerList {
   list(): Promise<{ readonly data: readonly ServerState[] }>
 }
 
-/** What the runner needs from the host: the tool executors and the server states. */
+/** The seven vendor tools whose direct MCP route is guarded against raw calls. */
+const PAID_TOOLS = new Set([
+  "send-message",
+  "send-batch",
+  "send-decision",
+  "transcribe-audio",
+  "generate-image",
+  "generate-speech",
+  "generate-video",
+])
+
+/** What the runner needs from the host: the executors and the server states. */
 export interface Provider {
   /** Run one OpenRouter tool for one alias as the calling session's agent. */
   run(call: Pick<MethodCall, "account" | "sessionID" | "agent" | "messageID" | "id" | "signal" | "progress" | "door">, tool: string, input: Readonly<Record<string, unknown>>): Promise<ToolResult>
+  /** Run one typed paid commit through the vendor tool under a fresh inner call id. */
+  runPaid(call: Pick<MethodCall, "account" | "sessionID" | "agent" | "messageID" | "id" | "signal" | "progress" | "door">, tool: string, input: Readonly<Record<string, unknown>>): Promise<ToolResult>
   /** Whether the alias's server currently offers one tool. */
   offers(account: string, tool: string): Promise<boolean>
 }
@@ -55,27 +70,36 @@ function toolID(server: string, tool: string): string {
   return `${server.replaceAll(".", "_")}_${tool}`
 }
 
-/** The host's tool context for one call, so the session's rules and cancellation reach the vendor's tool. */
-function toolContext(call: Pick<MethodCall, "sessionID" | "agent" | "messageID" | "id" | "signal" | "progress" | "door">): ToolContext {
+/** The host's tool context for one call, with the fresh inner call id a commit dispatched. */
+function toolContext(call: Pick<MethodCall, "sessionID" | "agent" | "messageID" | "id" | "signal" | "progress" | "door">, id: string): ToolContext {
   return {
     sessionID: call.sessionID,
     agent: call.agent,
     messageID: call.messageID,
-    id: call.id,
+    id,
     signal: call.signal,
     progress: (update: Record<string, unknown>) => call.progress(update),
     codemode: call.door === "codemode",
   } as unknown as ToolContext
 }
 
-/** The refusal a missing executor earns, read from the alias's own server state. */
+/** The refusal a missing executor earns, read from the alias's own server state. It happens before dispatch. */
 async function unreachable(tool: string, server: string, state: ServerState | undefined): Promise<ToolError> {
-  if (state?.status.status === "needs_auth") return new ToolError("NEEDS_SIGN_IN", `${server} needs an OpenRouter sign-in, so ${tool} cannot run`, signInNext(server))
-  if (state?.status.status === "disabled") return new ToolError("UNAVAILABLE", `the ${server} MCP server is disabled, so ${tool} cannot run`, `Enable ${server} in the person's MCP settings.`)
-  if (state?.status.status === "failed") {
-    return new ToolError("UNAVAILABLE", `the ${server} MCP server failed, so ${tool} cannot run: ${state.status.error ?? "the host gave no reason"}`, "Check the connection, then read the status.")
+  if (state?.status.status === "needs_auth") {
+    return new ToolError("NEEDS_SIGN_IN", `${server} needs an OpenRouter sign-in, so ${tool} was not dispatched`, signInNext(server), "none")
   }
-  return new ToolError("UNAVAILABLE", `OpenCode lists no OpenRouter tool ${server}_${tool}`, `Wait for ${server} to finish connecting, then try again.`)
+  if (state?.status.status === "disabled") {
+    return new ToolError("UNAVAILABLE", `the ${server} MCP server is disabled, so ${tool} was not dispatched`, `Enable ${server} in the person's MCP settings.`, "none")
+  }
+  if (state?.status.status === "failed") {
+    return new ToolError(
+      "UNAVAILABLE",
+      `the ${server} MCP server failed, so ${tool} was not dispatched: ${state.status.error ?? "the host gave no reason"}`,
+      "Check the connection, then read the status.",
+      "none",
+    )
+  }
+  return new ToolError("UNAVAILABLE", `OpenCode lists no OpenRouter tool ${server}_${tool}, so nothing was dispatched`, `Wait for ${server} to finish connecting, then try again.`, "none")
 }
 
 const PERMISSION_TAGS = new Set(["Permission.BlockedError", "Permission.DeclinedError", "Permission.CorrectedError"])
@@ -111,35 +135,110 @@ function messageOf(error: unknown): string {
  */
 function failureOf(tool: string, account: string, server: string, error: unknown): ToolError {
   if (isPermissionRefusal(error)) {
-    return new ToolError("PERMISSION_DENIED", `${server} refused ${tool} for ${account}: the person declined it or the host blocked it`, "Ask the person to allow this call; the plugin does not retry a refused one.")
+    return new ToolError(
+      "PERMISSION_DENIED",
+      `${server} refused ${tool} for ${account} before dispatch: the person declined it or the host blocked it`,
+      DECLINED_NEXT_STEP,
+      "none",
+    )
   }
-  return new ToolError("UNAVAILABLE", `OpenRouter's ${tool} failed for ${account}: ${messageOf(error)}`, "Read the account's status, then try again; a paid call may have completed.")
+  return new ToolError(
+    "UNAVAILABLE",
+    `OpenRouter's ${tool} failed for ${account} after dispatch may have started: ${messageOf(error)}`,
+    "Read the account's status; for a paid call do not repeat it automatically and check get-generation, get-batch or get-video before deciding with the person. A free read spends nothing.",
+    "uncertain",
+  )
+}
+
+/** A failure before any executor was entered: proven no provider dispatch. */
+function beforeDispatch(tool: string, account: string, error: unknown): ToolError {
+  return new ToolError(
+    "UNAVAILABLE",
+    `OpenRouter's ${tool} could not be dispatched for ${account}: ${messageOf(error)}`,
+    "Read the account's status, then plan again when the connection is ready.",
+    "none",
+  )
 }
 
 /** The provider over OpenCode's own tool executors and server list. */
-export function createProvider(tools: ToolList, servers: ServerList): Provider {
+export function createProvider(tools: ToolList, servers: ServerList, mcpAllowance?: McpActionAllowance): Provider {
   async function stateOf(account: string): Promise<ServerState | undefined> {
     const name = serverName(account)
     const listed = await servers.list().catch(() => ({ data: [] as readonly ServerState[] }))
     return listed.data.find((entry) => entry.name === name)
   }
 
-  return {
-    async run(call, tool, input) {
-      const server = serverName(call.account)
+  async function executeTool(
+    call: Pick<MethodCall, "account" | "sessionID" | "agent" | "messageID" | "id" | "signal" | "progress" | "door">,
+    tool: string,
+    run: () => Promise<ToolResult>,
+  ): Promise<ToolResult> {
+    const server = serverName(call.account)
+    try {
+      call.signal.throwIfAborted()
+      try {
+        return await run()
+      } catch (error) {
+        if (call.signal.aborted) {
+          throw new ToolError(
+            "UNAVAILABLE",
+            `${server}'s ${tool} for ${call.account} was cancelled after dispatch may have started: ${messageOf(error)}`,
+            "Do not repeat it automatically. Check the account's status and get-generation, get-batch or get-video before deciding on a new plan.",
+            "uncertain",
+          )
+        }
+        const state = await stateOf(call.account)
+        if (state?.status.status === "needs_auth") {
+          throw new ToolError(
+            "NEEDS_SIGN_IN",
+            `${server} refused the call for ${call.account} after dispatch may have started and needs a sign-in`,
+            signInNext(server),
+            "uncertain",
+          )
+        }
+        throw failureOf(tool, call.account, server, error)
+      }
+    } catch (error) {
+      if (error instanceof ToolError) throw error
+      throw beforeDispatch(tool, call.account, error)
+    }
+  }
+
+  async function runTool(
+    call: Pick<MethodCall, "account" | "sessionID" | "agent" | "messageID" | "id" | "signal" | "progress" | "door">,
+    tool: string,
+    input: Readonly<Record<string, unknown>>,
+  ): Promise<ToolResult> {
+    const server = serverName(call.account)
+    try {
       call.signal.throwIfAborted()
       const executor = (await tools.list()).find((entry) => entry.id === toolID(server, tool))
       // A cancellation can land while the list is in flight, before any executor exists to abort.
       call.signal.throwIfAborted()
       if (executor === undefined) throw await unreachable(tool, server, await stateOf(call.account))
-      try {
-        return await executor.execute(input, toolContext(call))
-      } catch (error) {
-        if (call.signal.aborted) throw error
-        const state = await stateOf(call.account)
-        if (state?.status.status === "needs_auth") throw new ToolError("NEEDS_SIGN_IN", `${server} refused the call and needs a sign-in`, signInNext(server))
-        throw failureOf(tool, call.account, server, error)
-      }
+      return await executeTool(call, tool, async () => {
+        const innerId = `call_${randomUUID()}`
+        const release = mcpAllowance?.dispatch(innerId, toolAction(server, tool))
+        try {
+          return await executor.execute(input, toolContext(call, innerId))
+        } finally {
+          release?.()
+        }
+      })
+    } catch (error) {
+      if (error instanceof ToolError) throw error
+      throw beforeDispatch(tool, call.account, error)
+    }
+  }
+
+  return {
+    async run(call, tool, input) {
+      return runTool(call, tool, input)
+    },
+
+    async runPaid(call, tool, input) {
+      if (!PAID_TOOLS.has(tool)) throw beforeDispatch(tool, call.account, new Error("not a paid vendor tool"))
+      return runTool(call, tool, input)
     },
 
     async offers(account, tool) {

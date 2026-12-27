@@ -14,11 +14,12 @@ import { join } from "node:path"
 import { accountsOf, type AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contract/access"
 import type { Bus } from "@we-the-rebel-alliance/plugin-contract/bus"
-import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
+import { createMcpActionAllowance, type MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { handlersFor, type HandlerRuntime } from "../../src/handlers/index.ts"
 import { manifest, version } from "../../src/manifest.ts"
 import { createMcpProvider, serverName, type McpServerEntry, type McpStatus } from "../../src/provider/mcp.ts"
 import { createProvider } from "../../src/provider/tools.ts"
+import { MCP_ROUTES } from "../../src/mcp-routes.ts"
 import type { ToolExecutor, ToolResult } from "../../src/provider/tools.ts"
 
 /** The data root this test file writes to, so the plugin's event log never reaches the machine's own. */
@@ -53,14 +54,25 @@ export interface FakeCall {
   readonly input: Readonly<Record<string, unknown>>
 }
 
+/** One injected vendor failure: before dispatch it has no provider effect; after dispatch the effect happened. */
+export interface FakeFailure {
+  readonly afterDispatch: boolean
+  readonly error: unknown
+}
+
 /**
  * The fake vendor server: every reviewed OpenRouter tool, each answering `answers[tool]` or a plain echo, and every
- * call recorded. It is the boundary a test asserts on, so a commit's exact vendor input is never guessed.
+ * call recorded. It is the boundary a test asserts on, so a commit's exact vendor input is never guessed. A per-account
+ * answer or failure is keyed `${account}:${tool}` so one alias's state can never answer for another.
  */
 export interface FakeTools {
   readonly calls: readonly FakeCall[]
   /** The answers by tool name; a tool with none answers an empty object. */
   readonly answers: Map<string, ToolResult>
+  /** Per-account answers keyed `${account}:${tool}`. */
+  readonly accountAnswers: Map<string, ToolResult>
+  /** Per-account failures keyed `${account}:${tool}`. */
+  readonly failures: Map<string, FakeFailure>
 }
 
 /** The 31 reviewed tools, by the alias's server and its own name. */
@@ -69,7 +81,12 @@ const TOOLS = Object.keys(manifest.methods)
   .map((method) => method.slice("mcp:".length))
 
 /** A fake tool executor list: every reviewed tool for every connected alias's server. */
-function fakeExecutors(calls: FakeCall[], answers: Map<string, ToolResult>): readonly ToolExecutor[] {
+function fakeExecutors(
+  calls: FakeCall[],
+  answers: Map<string, ToolResult>,
+  accountAnswers: Map<string, ToolResult>,
+  failures: Map<string, FakeFailure>,
+): readonly ToolExecutor[] {
   const executors: ToolExecutor[] = []
   for (const alias of aliases()) {
     const server = serverName(alias.alias)
@@ -77,8 +94,15 @@ function fakeExecutors(calls: FakeCall[], answers: Map<string, ToolResult>): rea
       executors.push({
         id: `${server}_${tool}`,
         async execute(input) {
-          calls.push({ account: alias.alias, tool, input: (input ?? {}) as Readonly<Record<string, unknown>> })
-          return answers.get(tool) ?? { output: {} }
+          const normalized = (input ?? {}) as Readonly<Record<string, unknown>>
+          const key = `${alias.alias}:${tool}`
+          const failure = failures.get(key)
+          if (failure !== undefined) {
+            if (failure.afterDispatch) calls.push({ account: alias.alias, tool, input: normalized })
+            throw failure.error
+          }
+          calls.push({ account: alias.alias, tool, input: normalized })
+          return accountAnswers.get(key) ?? answers.get(tool) ?? { output: {} }
         },
       })
     }
@@ -91,19 +115,43 @@ export interface TestRuntime extends HandlerRuntime {
   readonly fake: FakeTools
 }
 
+/**
+ * Synthetic current pricing and a finite provider-enforced key limit for tests that pass the pre-dispatch guard.
+ * The default request price is an invented synthetic list price that maps directly to one vendor call. Pass a pricing
+ * table to test unbounded, inexact, contradictory or over-limit cases.
+ */
+export function seedSpendSources(runtime: TestRuntime, pricing: Readonly<Record<string, string>> = { request: "0.01" }): void {
+  runtime.fake.answers.set("list-model-endpoints", {
+    output: {
+      data: [
+        {
+          provider: "synthetic-provider",
+          pricing,
+        },
+      ],
+    },
+  })
+  runtime.fake.answers.set("get-current-key", { output: { data: { limit: 100, limit_remaining: 50, usage: 50 } } })
+}
+
 /** A runtime with the real manifest, the two aliases and a fixed MCP list. */
 export function runtimeFor(entries: readonly McpServerEntry[] = connected(), overrides: Partial<HandlerRuntime> = {}): TestRuntime {
   const calls: FakeCall[] = []
   const answers = new Map<string, ToolResult>()
+  const accountAnswers = new Map<string, ToolResult>()
+  const failures = new Map<string, FakeFailure>()
+  const toolList = { list: async () => fakeExecutors(calls, answers, accountAnswers, failures) }
+  const aliasesList = aliases().map((account) => account.alias)
+  const mcpAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases: aliasesList, manifest, routes: MCP_ROUTES })
   return {
     manifest,
     version,
-    hostVersion: "2.6.4",
+    hostVersion: "2.6.7",
     accounts: aliases(),
     accountProblems: [],
     provider: createMcpProvider({ list: async () => ({ location: { directory: "/tmp/openrouter-plugin" }, data: [...entries] }) }),
-    tools: createProvider({ list: async () => fakeExecutors(calls, answers) }, { list: async () => ({ data: [...entries] }) }),
-    fake: { calls, answers },
+    tools: createProvider(toolList, { list: async () => ({ data: [...entries] }) }, mcpAllowance),
+    fake: { calls, answers, accountAnswers, failures },
     ...overrides,
   }
 }

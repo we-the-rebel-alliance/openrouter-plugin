@@ -1,10 +1,10 @@
 /**
  * The provider: OpenRouter's hosted MCP server.
  *
- * OpenRouter owns every tool and every credential here. This module names the one URL, builds the server entry for an
- * account alias (either OpenCode-managed OAuth, with optional remote redirect/metadata overrides, or a long-lived
- * OpenRouter API key header), and reads what OpenCode says about those servers. It never calls OpenRouter itself: an
- * MCP tool runs inside the server OpenCode connects to.
+ * OpenRouter owns every tool, and OpenCode owns every credential. This module names the one URL, builds the server
+ * entry for an account alias with host-managed OAuth and optional remote redirect/metadata overrides, and reads what
+ * OpenCode says about those servers. It never receives, stores or sends a token: an MCP tool runs inside the server
+ * OpenCode connects to.
  */
 import { accountLabel, accountName, redactReason, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { manifest } from "../manifest.ts"
@@ -19,7 +19,7 @@ export interface OAuthOverrides {
   readonly authServerMetadataUrl?: string
 }
 
-/** Per-alias server auth input: either an OpenRouter API key or OAuth overrides. */
+/** Per-alias server auth input: a host-configured static API key, or host-managed OAuth with optional overrides. */
 interface ServerConfigOptions {
   readonly apiKey?: string
   readonly oauth?: OAuthOverrides
@@ -59,9 +59,10 @@ export function serverLabel(alias: string): string {
 /**
  * The vendor server for one alias.
  *
- * When `apiKey` is provided, configures `oauth: false` with a static `Authorization: Bearer` header so the connection
- * survives multi-week VM hibernation without 7-day OAuth expiry. Otherwise configures OpenCode-managed OAuth with any
- * redirect or metadata overrides.
+ * When a host-configured API key is supplied, sets `oauth: false` with a static `Authorization: Bearer` header in the
+ * host's remote server config, so a headless deployment survives hibernation without OAuth expiry. The key never
+ * appears in an answer, error, status, fixture or log. Otherwise sets OpenCode-managed OAuth with any redirect or
+ * metadata overrides the deployment set. This is the stock host's own remote MCP config shape.
  */
 export function serverConfig(options: ServerConfigOptions = {}): Readonly<Record<string, unknown>> {
   if (options.apiKey !== undefined) {

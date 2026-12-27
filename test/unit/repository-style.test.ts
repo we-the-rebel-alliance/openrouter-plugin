@@ -142,16 +142,20 @@ test("the README says nothing that happened", () => {
   for (const [pattern, what] of HISTORY) assert.doesNotMatch(text, pattern, `the README names ${what}`)
 })
 
-test("every install line pins the tag of the package's own version", () => {
-  // The README and the docs install the plugin from a tag of the release being prepared, so a version bump that misses
-  // one of them would publish an install line pointing at an older release. Read the package's version here, not the
-  // manifest's, so the style holds without the plugin's own sources.
+test("every install line pins the beta tag of the package's own version", () => {
+  // The README and the docs install the plugin from the tag of the release being prepared, so a version bump that
+  // misses one of them would publish an install line pointing at an older release. Read the package's version here,
+  // not the manifest's, so the style holds without the plugin's own sources.
   const { version } = JSON.parse(read("package.json")) as { readonly version: string }
+  const tag = `v${version}`
   const pins = ["README.md", ...docsPages()].flatMap((path) =>
-    [...read(path).matchAll(/openrouter-plugin#v(\d+\.\d+\.\d+)/gu)].map((match) => ({ path, pin: match[1] ?? "" })),
+    [...read(path).matchAll(/openrouter-plugin#((?:beta-)?v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/gu)].map((match) => ({
+      path,
+      pin: match[1] ?? "",
+    })),
   )
-  assert.ok(pins.length > 0, "no page pins the released tag a consumer installs")
-  for (const { path, pin } of pins) assert.equal(pin, version, `${path} pins v${pin}, but the package is ${version}`)
+  assert.ok(pins.length > 0, "no page pins the release tag a consumer installs")
+  for (const { path, pin } of pins) assert.equal(pin, tag, `${path} pins ${pin}, but the package is ${version}`)
 })
 
 test("the package names its release, its host range and its contract pin", () => {
@@ -160,20 +164,20 @@ test("the package names its release, its host range and its contract pin", () =>
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } } }
     readonly devDependencies: Readonly<Record<string, string>>
   }
-  assert.equal(pkg.version, "0.0.9", "the package version")
-  assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] }, "the host range")
-  const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta"
+  assert.equal(pkg.version, "0.0.0-beta", "the package version")
+  assert.deepEqual(pkg.capabilities.plugin.host, { opencode: "2.6.7", tested: [] }, "the host range")
+  const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.1"
   assert.equal(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"], contract, "the contract pin")
-  for (const name of ["@opencode/plugin", "@opencode/sdk"]) assert.equal(pkg.devDependencies[name], "2.6.4", name)
+  for (const name of ["@opencode/plugin", "@opencode/sdk"]) assert.equal(pkg.devDependencies[name], "2.6.7", name)
 
   const lock = JSON.parse(read("package-lock.json")) as {
     readonly packages: Record<string, { readonly version?: string; readonly resolved?: string }>
   }
   const pinned = lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"]
-  assert.equal(pinned?.version, "0.0.0-beta", "the lockfile contract version")
+  assert.equal(pinned?.version, "0.0.0-beta.1", "the lockfile contract version")
   assert.equal(
     pinned?.resolved,
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#06404083bb6a9f201e05c95410afefcbee0ca570",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#db6f0b6c3d407022e0ec8527df9063589a33fc10",
     "the lockfile contract commit",
   )
   assert.doesNotMatch(read("package-lock.json"), /git\+ssh:/u, "the lockfile resolves a dependency over ssh")
@@ -287,13 +291,13 @@ test("the errors reference carries the generated table the README carries", () =
   assert.equal(generated(read("docs/reference/errors.md")), generated(read("README.md")))
 })
 
-test("the reusable plugin CI runs the code gate, the docs, actionlint and the 2.6.4 install smoke test", () => {
+test("the reusable plugin CI runs the code gate, the docs, actionlint and the 2.6.7 install smoke test", () => {
   const plugin = workflow(".github/workflows/ci.yml").jobs?.plugin
   assert.ok(plugin, "ci.yml has no plugin job")
   assert.equal(plugin?.uses, reusable("reusable-plugin-ci.yml"))
   assert.equal(plugin?.with?.runner, "boxd-public")
   assert.equal(plugin?.with?.install, true)
-  assert.equal(plugin?.with?.["opencode-version"], "2.6.4")
+  assert.equal(plugin?.with?.["opencode-version"], "2.6.7")
 })
 
 test("the repository check runs the organisation's standard for a plugin", () => {
@@ -421,26 +425,29 @@ test("the Pages workflow trusts the runner's intercepting CA, so configure-pages
   )
 })
 
-test("no page names an OpenCode release but the one the package tests", () => {
-  // `package.json` names the tested release. A page that restates an older one sends a reader to the wrong host, so the
-  // prose reads the version from `package.json` and never states its own.
+test("no page names an OpenCode release but the exact supported beta host", () => {
+  // `package.json` names the exact supported host. A page that restates an older one sends a reader to the wrong host,
+  // so the prose reads the version from `package.json` and never states its own. Empty `tested` still names the exact
+  // supported host for the beta rule.
   const pkg = JSON.parse(read("package.json")) as {
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } } }
   }
   const range = pkg.capabilities.plugin.host.opencode
   const tested = pkg.capabilities.plugin.host.tested
-  assert.ok(tested.length > 0, "package.json tests no OpenCode release")
+  assert.equal(range, "2.6.7", "the exact beta host")
+  assert.deepEqual(tested, [], "tested stays empty until a stock binary runs")
+  const allowed = new Set([range, ...tested])
   const claim = /(?:OpenCode|@opencode\/(?:plugin|sdk))[^.\n]{0,48}?(\d+\.\d+\.\d+)/gu
   const stale: string[] = []
   for (const path of ["README.md", ...METADATA.filter((file) => existsSync(join(root, file))), ...docsPages()]) {
-    // The supported range is correct wherever a page states it, so it is set aside rather than read as a claim.
-    const text = read(path).replaceAll(range, " ").replaceAll(range.replace(/\s/gu, ""), " ")
+    // A complex range is set aside as a range; an exact supported host remains a claim checked against the host.
+    const text = /^\d+\.\d+\.\d+$/u.test(range) ? read(path) : read(path).replaceAll(range, " ")
     for (const match of text.matchAll(claim)) {
       const version = match[1] ?? ""
-      if (!tested.includes(version)) stale.push(`${path}: names OpenCode ${version}`)
+      if (!allowed.has(version)) stale.push(`${path}: names OpenCode ${version}`)
     }
   }
-  assert.deepEqual(stale, [], `the tested release is ${tested.join(", ")}`)
+  assert.deepEqual(stale, [], `the supported host is ${range}`)
 })
 
 test("no page restates a contract release the package does not pin", () => {

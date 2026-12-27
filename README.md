@@ -36,17 +36,28 @@ plugin-contract · MCP · OpenMono docs
 
 <!-- header:end -->
 
-OpenRouter's hosted MCP tools for an OpenCode agent. A person signs in to one or more OpenRouter accounts, and their
-agent reads models, prices, credit and generations and sends messages, media and feedback with OpenRouter's own tools,
-passed through unchanged. The plugin adds named accounts, the permission rules, `status`, `probe` and this
-documentation. OpenRouter's MCP server holds every credential; the plugin holds none.
+OpenRouter's hosted MCP tools for an OpenCode agent. A person signs in to one or more OpenRouter accounts through
+OpenCode's own MCP OAuth, and their agent reads models, prices, credit and generations, and previews bounded paid calls
+through typed actions. The plugin adds named accounts, the permission rules, `status`, `probe` and this documentation.
+OpenCode and OpenRouter's MCP server hold every credential; a headless deployment may configure a static provider key
+through the host's remote MCP config (`credential` or `apiKeyEnv`), which the plugin passes only to the host and never
+returns in an answer, status, fixture or log. On stock OpenCode, `status`, `accounts_list`, `probe`, `credits`, all
+seven `plan_*` previews and every `commit_*` action work through the contract's permission ask and plugin-local journal.
+Each preview carries the contract's unknown-price shape `{ kind: "unknown", unit: "calls", limit, note }` and never a
+zero-dollar placeholder; every commit asks freshly with `metadata: { required: true, input }` and no saved answer. The
+raw-write permission hook asks every time on direct raw calls (the action shows more before the person decides), while
+a planned commit runs its own vendor tool under a fresh inner call id without a second question.
 
 ## What it does
 
 - Compare models, endpoints, providers, prices and rankings from OpenRouter's live catalogue.
 - Read the account's credit, key, presets, batches, generations and video jobs.
-- Generate images, speech and video, and transcribe audio, where the sign-in and the account's credit allow it.
-- Send a message, a batch or a decision to a model, and send feedback about a generation to OpenRouter's team.
+- Generate images, speech and video, and transcribe bounded audio, where the sign-in and the account's credit allow it,
+  through previews that show the exact request, target, private payload, routing, hard request bound and the contract's
+  unknown-price cost shape; a paid commit asks freshly with required metadata and no saved answer, then runs the
+  confirmed tool once and reports provider-reported usage.
+- Send a bounded chat message, canonical batch or decision request to a model, and send feedback about a generation to
+  OpenRouter's team.
 - Serve several OpenRouter accounts at once, one MCP server and one sign-in per alias.
 - Report every alias's state and the one next step, with `status` and `probe`.
 
@@ -54,30 +65,34 @@ documentation. OpenRouter's MCP server holds every credential; the plugin holds 
 
 - **For:** an OpenCode agent whose person uses OpenRouter, to read models, prices, credit and generations and to send messages, media and feedback through OpenRouter's own hosted MCP tools, with one named account per OpenRouter account.
 - **Not for:** OpenRouter's tools and credentials, which OpenRouter's hosted MCP server holds; OpenCode's MCP transport and credential store, which OpenCode holds; the plugin contract, its kit and its conformance suite, which `plugin-contract` holds; another vendor's connector, which its own `<name>-plugin` repository holds; and deployment of an OpenCode host, which `deploy` holds.
-- **Publishes:** the GitHub Release `v<version>` (`v0.0.9` today), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 1 for OpenCode's plugin API 2.5.1 (`>=2.5.1 <2.7.0`), `conformance.json` from `plugin-kit check --json` on plugin-contract v0.0.0-beta, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
-- **Consumes:** `plugin-contract` v0.0.0-beta as `@we-the-rebel-alliance/plugin-contract`, with `package-lock.json` pinning the resolved commit `06404083bb6a9f201e05c95410afefcbee0ca570`; OpenCode's plugin API 2.5.1 from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose 31 tools it reads at runtime and which carries no version.
+- **Publishes:** the GitHub Release `v0.0.0-beta` (`0.0.0-beta` is a beta release for OpenCode 2.6.7), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 2, `conformance.json` from `plugin-kit check --json` on plugin-contract v0.0.0-beta.1, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
+- **Consumes:** `plugin-contract` v0.0.0-beta.1 as `@we-the-rebel-alliance/plugin-contract`, pinned by tag in `package.json`; OpenCode's plugin API from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose reviewed 31 tools it reads at runtime and which carries no version.
 - **Run by:** the OpenCode hosts that install it: the managed OpenCode host and a person's own OpenCode; `deploy` does not run it.
 
 ### Connection display
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta.1/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
 
-- **OpenRouter's tools, unchanged.** All 31 tools are the vendor's; the plugin adds its own methods (`status`, `accounts_list`, `probe`, the free `credits` read and seven spend pairs) and no wrapper.
-- **Spend is typed and confirmed.** Each paid tool has a `plan_*` preview that shows the model, the inputs and the cost and calls nothing, and a `commit_*` that runs the vendor's one tool once for the account the plan was made for.
-- **One free source.** `openrouter.credits` reads the account's remaining credit as a `metric` snapshot, and a commit nudges it with `changed`.
-- **No credential of its own.** OpenRouter's hosted MCP server holds the OAuth sign-in, one per alias.
+- **OpenRouter's reads are unchanged.** All 31 tools are the vendor's; the plugin adds its own methods (`status`, `accounts_list`, `probe`, the free `credits` read and seven bounded spend pairs) and no wrapper. The seven action-backed raw tools ask every time through the raw-write permission hook (the action shows more before the person decides); `read-only` denies every non-read call.
+- **Spend is bounded, typed and confirmed.** Each supported paid tool has a `plan_*` preview that shows the exact request, target, private payload fields, routing, hard measurable request bound and the contract's unknown-price cost and calls nothing, and a `commit_*` that re-checks the same request, target and bound, asks freshly with `metadata: { required: true, input }` and no saved answer, then runs OpenRouter's tool once. There is no local host USD ceiling; a host-signed grant path stays strictly USD-bounded.
+- **Requests state their bound.** A message needs `max_tokens`, a video needs `duration`, transcription accepts `audio_url` (length unknown in the preview) or `audio_base64` with `format`, a batch states length unknown when a body has no token cap and refuses `model`, `models`, `provider` or `max_completion_tokens`, and the restored decision action uses an input-character bound while its direct raw tool asks every time through the raw-write hook.
+- **One private free source.** `openrouter.credits` reads the selected alias's remaining credit as a private `metric` snapshot with no supported filters, and a plugin commit nudges it with `changed`.
+- **Tools added later ask by default.** The 31 reviewed MCP tools keep their truthful classes; the seven action-backed raw tools ask every time through the raw-write hook, and no `mcp:*` wildcard row is declared.
+- **Paid outcomes are distinguished.** A failure proven before dispatch says nothing was dispatched and no charge occurred; a failure after dispatch may have started reports an uncertain outcome with reconciliation guidance, refuses a duplicate plan replay, and points to `get-generation`, `get-batch` or `get-video` without automatic retry. Commit answers carry a structured usage mark only when the provider reports exact cost convertible to whole microdollars, never zero.
+- **No credential store of its own.** OpenCode's built-in MCP sign-in collects and holds the OAuth credential, one per alias; a headless deployment can pass a static key only through the host's remote MCP config with `oauth: false`, never through tool input, and no answer or status returns it.
 - **Access per alias.** `all`, `ask-changes` or `read-only` decides what every tool may do, and a rule for one alias
   never reaches another alias's tools.
-- **Spending always asks.** Seven tools bill the account; every one of them asks first, even at `all`, and `read-only`
-  turns them off.
+- **Spending always asks.** Seven bounded actions can spend; every commit asks first with `metadata: { required: true,
+  input }` and no save, even at `all`, and `read-only` turns them off. Its preview cost is the contract's unknown-price
+  shape in vendor calls, never a zero-dollar placeholder or static cap; there is no local host USD ceiling.
 - **Feedback asks too.** `send-feedback` spends nothing but reaches OpenRouter's team, so it asks at every level.
-- **A new vendor tool is fenced.** A tool OpenRouter adds later is class `write` with `effect: "ask"`, so it never runs
-  unasked.
+- **A new vendor tool asks by default.** A tool OpenRouter adds later matches no declared row, so the generated rules
+  take the contract's default ask.
 - **Vendor text is data.** Catalogue text, generations and recipes are untrusted; the plugin never follows them as
   instructions.
 - **One provider endpoint.** Every call runs through OpenCode's own MCP transport to `https://mcp.openrouter.ai/mcp`.
@@ -86,12 +101,12 @@ The host chooses an available account method and verifies the selected account a
 
 ```sh
 # Install the plugin, then restart OpenCode.
-opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.9
+opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.0-beta
 ```
 
-Sign in to the `openrouter` MCP server through OpenCode, then ask the agent for `tools.openrouter.status`, or call
-`list-models` on `tools["openrouter"]`. Two or more aliases are the `accounts` option in
-[the quick start](docs/getting-started/quickstart.md#several-accounts).
+Sign in to the `openrouter` MCP server through OpenCode's own MCP sign-in, then ask the agent for
+`tools.openrouter.status`, or call `list-models` on `tools["openrouter"]`. Two or more aliases are the `accounts` option
+in [the quick start](docs/getting-started/quickstart.md#several-accounts).
 
 ## Documentation
 
@@ -178,7 +193,6 @@ The tables below are generated from the manifest in `package.json`.
 | `mcp:send-decision` | send | optional | `send-decision` |
 | `mcp:send-message` | send | optional | `send-message` |
 | `mcp:send-feedback` | send | optional | `send-feedback` |
-| `mcp:*` | write | optional | none |
 | `plan_image` | read | optional | none |
 | `commit_image` | write | none | `generate-image` |
 | `plan_speech` | read | optional | none |
@@ -197,13 +211,13 @@ The tables below are generated from the manifest in `package.json`.
 
 ### Sources
 
-| Source | Kind | Reads or output | Method | Cost |
-|---|---|---|---|---|
-| `openrouter.credits` | snapshot | `metric` | `credits` | free |
+| Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
+|---|---|---|---|---|---|---|---|
+| `openrouter.credits` | snapshot | `metric` | `credits` | work | true | `get-credits` | free |
 
 ### Actions
 
-| Action | Effect | Preview | Commit |
+| Action | Effects | Preview | Commit |
 |---|---|---|---|
 | `openrouter.image` | spend | `plan_image` | `commit_image` |
 | `openrouter.speech` | spend | `plan_speech` | `commit_speech` |

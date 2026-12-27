@@ -4,14 +4,15 @@
  * `register` is the contract's one entry: it checks the manifest against the handler table, installs the RPC door and
  * the access rules, and hands every call its account, bus and plan. A test that only calls a handler by hand cannot see
  * what a host sees: the plan the register mints, the answer schema it checks after the handler returns, or a grant it
- * verifies. This harness is the smallest host that does see them: it records the RPC handlers `register` installs and
- * answers the session, agent and permission calls a real host would answer.
+ * verifies. This harness is the smallest host that does see them: it records the RPC handlers and tool registrations
+ * `register` installs and answers the session, agent and permission calls a real host would answer.
  *
  * Nothing here calls OpenRouter. The vendor is the fake in `handlers.ts`, at the same boundary.
  */
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import type { InstalledManifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { manifestHash } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { register } from "@we-the-rebel-alliance/plugin-contract/register"
@@ -37,19 +38,63 @@ interface RpcCall {
 /** One method the register installed, keyed by its name. */
 type RpcHandler = (raw: unknown, call: RpcCall) => Promise<RpcResult>
 
-/** What a registered plugin offers a test: the RPC handlers, the installed manifest and a disposer. */
+/** One permission assertion the register made, with the method action and resources it named. */
+export interface AssertionRecord {
+  readonly sessionID: string
+  readonly agent?: string
+  readonly action: string
+  readonly resources: readonly string[]
+  readonly save?: readonly string[]
+  readonly metadata?: { readonly required?: unknown; readonly input?: unknown }
+}
+
+/** One agent tool the register installed, as much as this harness calls. */
+interface RegisteredTool {
+  readonly name: string
+  execute(input: unknown, context: unknown): Promise<{ readonly output?: unknown; readonly content?: string }>
+}
+
+interface GuardEvent {
+  readonly sessionID: string
+  readonly agent?: string | undefined
+  readonly action: string
+  readonly resources: readonly string[]
+  readonly metadata?: Record<string, unknown> | undefined
+  readonly source?: { readonly type: "tool"; readonly messageID: string; readonly id: string } | undefined
+  effect: "allow" | "ask" | "deny"
+  message?: string | undefined
+}
+
+/** What a registered plugin offers a test: the doors, the installed manifest and a disposer. */
 export interface Registered {
   readonly installed: InstalledManifest
   readonly handlers: Readonly<Record<string, RpcHandler>>
   /** Every bus event the plugin emitted, in order. */
   readonly emitted: readonly { readonly event: string; readonly data: Record<string, unknown> }[]
+  /** Every permission assertion the doors made, in order. */
+  readonly assertions: readonly AssertionRecord[]
+  /** Run every installed evaluate hook over one permission event, as the host does. */
+  evaluate(event: GuardEvent): Promise<void>
   /** Call one method as a host's RPC door does, throwing the refusal an `error` result carries. */
   call(method: string, input: Readonly<Record<string, unknown>>, options?: {
     readonly sessionID?: string
     readonly grant?: string
     readonly consumer?: string
   }): Promise<Record<string, unknown>>
+  /** Call one installed agent tool (or Code Mode entry) as the host does, returning its output. */
+  invokeTool(method: string, input: Readonly<Record<string, unknown>>, options?: {
+    readonly sessionID?: string
+    readonly codemode?: boolean
+  }): Promise<unknown>
   dispose(): Promise<void>
+}
+
+/** Options for the synthetic host: the permission answer and the session rules it evaluates. */
+export interface RegisteredOptions {
+  /** Called for every `ctx.permission.assert`; resolving is an approved ask, throwing is a refusal. */
+  readonly permission?: (input: AssertionRecord) => void | Promise<void>
+  /** The session and agent rules; default allow the plugin namespace. */
+  readonly rules?: readonly PermissionRule[]
 }
 
 /** The refusal a `rpc.error` call carries, transported as a thrown error. */
@@ -61,15 +106,25 @@ function failureOf(message: string, code: string): RpcFailure {
 }
 
 /** The register context the plugin's own setup would build, answered without a live OpenCode. */
-function contextFor(runtime: HandlerRuntime, sink: { emitted: { event: string; data: Record<string, unknown> }[]; handlers: Record<string, RpcHandler> }) {
-  const permissions = [{ action: "openrouter.*", resource: "*", effect: "allow" as const }]
+function contextFor(
+  runtime: HandlerRuntime,
+  sink: {
+    emitted: { event: string; data: Record<string, unknown> }[]
+    handlers: Record<string, RpcHandler>
+    tools: Record<string, RegisteredTool>
+    assertions: AssertionRecord[]
+    hooks: ((event: GuardEvent) => void | Promise<void>)[]
+  },
+  options: RegisteredOptions,
+) {
+  const permissions = options.rules ?? [{ action: "openrouter.*", resource: "*", effect: "allow" as const }]
   const session = { agent: "build", permissions }
   const dataRoot = mkdtempSync(join(tmpdir(), "openrouter-register-"))
   return {
     dataRoot,
     context: {
       options: OPTIONS,
-      app: { version: "2.6.4" },
+      app: { version: "2.6.7" },
       agent: {
         async list() {
           return { data: [] }
@@ -87,16 +142,30 @@ function contextFor(runtime: HandlerRuntime, sink: { emitted: { event: string; d
         },
       },
       permission: {
-        async assert() {
+        async assert(input: AssertionRecord) {
+          sink.assertions.push(input)
+          if (options.permission !== undefined) await options.permission(input)
           return undefined
         },
-        async hook() {
+        async hook(name: "evaluate", callback: (event: GuardEvent) => void | Promise<void>) {
+          if (name === "evaluate") sink.hooks.push(callback)
           return { dispose: async () => undefined }
         },
       },
       tool: {
-        async transform() {
+        async transform(callback: (editor: { namespace(namespace: unknown): void; add(tool: RegisteredTool): void; list(): readonly never[]; update(): undefined }) => void) {
+          callback({
+            namespace() {},
+            add(tool) {
+              sink.tools[tool.name] = tool
+            },
+            list: () => [],
+            update: () => undefined,
+          })
           return { dispose: async () => undefined }
+        },
+        async list() {
+          return []
         },
       },
       rpc: {
@@ -120,9 +189,19 @@ function contextFor(runtime: HandlerRuntime, sink: { emitted: { event: string; d
 }
 
 /** Register the plugin's real handler table and return what a host can reach. */
-export async function registered(runtime: HandlerRuntime, wiring?: Parameters<typeof register>[3]): Promise<Registered> {
-  const sink = { emitted: [] as { event: string; data: Record<string, unknown> }[], handlers: {} as Record<string, RpcHandler> }
-  const { context, dataRoot } = contextFor(runtime, sink)
+export async function registered(
+  runtime: HandlerRuntime,
+  wiring?: Parameters<typeof register>[3],
+  options: RegisteredOptions = {},
+): Promise<Registered> {
+  const sink = {
+    emitted: [] as { event: string; data: Record<string, unknown> }[],
+    handlers: {} as Record<string, RpcHandler>,
+    tools: {} as Record<string, RegisteredTool>,
+    assertions: [] as AssertionRecord[],
+    hooks: [] as ((event: GuardEvent) => void | Promise<void>)[],
+  }
+  const { context, dataRoot } = contextFor(runtime, sink, options)
   const registration = await register(context, manifest, handlersFor(runtime), wiring)
   const installed: InstalledManifest = {
     package: packageName,
@@ -135,15 +214,19 @@ export async function registered(runtime: HandlerRuntime, wiring?: Parameters<ty
     installed,
     handlers: sink.handlers,
     emitted: sink.emitted,
-    async call(method, input, options = {}) {
+    assertions: sink.assertions,
+    async evaluate(event) {
+      for (const hook of sink.hooks) await hook(event)
+    },
+    async call(method, input, callOptions = {}) {
       const handler = sink.handlers[method]
       if (handler === undefined) throw new Error(`register installed no method ${method}`)
       const signal = new AbortController().signal
       const envelope = {
-        sessionID: options.sessionID ?? "ses_register",
+        sessionID: callOptions.sessionID ?? "ses_register",
         input,
-        ...(options.grant === undefined ? {} : { grant: options.grant }),
-        ...(options.consumer === undefined ? {} : { consumer: options.consumer }),
+        ...(callOptions.grant === undefined ? {} : { grant: callOptions.grant }),
+        ...(callOptions.consumer === undefined ? {} : { consumer: callOptions.consumer }),
       }
       const result = await handler(envelope, {
         signal,
@@ -153,6 +236,20 @@ export async function registered(runtime: HandlerRuntime, wiring?: Parameters<ty
       })
       if (result instanceof Error) throw result
       return (result ?? {}) as Record<string, unknown>
+    },
+    async invokeTool(method, input, toolOptions = {}) {
+      const tool = sink.tools[method]
+      if (tool === undefined) throw new Error(`register installed no tool ${method}`)
+      const result = await tool.execute(input, {
+        sessionID: toolOptions.sessionID ?? "ses_register",
+        agent: "build",
+        messageID: "msg_test",
+        id: `call_${method}`,
+        signal: new AbortController().signal,
+        progress: async () => undefined,
+        codemode: toolOptions.codemode ?? false,
+      })
+      return result.output
     },
     async dispose() {
       await registration.dispose()

@@ -16,32 +16,38 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 
 The mechanism is `mcp`: OpenRouter's hosted MCP server holds the account session. OpenCode adds one server per alias,
 named `openrouter` for `default` and `openrouter-work` / `openrouter-personal` for the other aliases, each pointing at
-`https://mcp.openrouter.ai/mcp`.
+`https://mcp.openrouter.ai/mcp` and each using OpenCode's own MCP OAuth.
 
-OpenRouter's browser OAuth flow issues a dedicated 7-day key with no refresh token. For environments that stay hibernated
-for weeks without re-authenticating, two long-lived API-key paths are available:
+OpenCode's built-in sign-in collects and stores the OAuth credential; the plugin defines no custom auth method and
+accepts no key in tool input. Sign in through OpenCode's MCP sign-in for the alias's server, for example
+`opencode mcp auth openrouter-work` or the host's `/connect` flow. `probe`, `accounts_list` and `status` report only
+non-secret server or connection metadata and never a key or token.
 
-- **In `/connect`:** choose **OpenRouter API key (does not expire)** on any OAuth alias and paste an OpenRouter API key
-  (`sk-or-v1-…`). OpenCode keeps it with `expires: 0`, so it remains valid across VM hibernation.
-- **In plugin options:** set `accounts.<alias>.credential` (`{ "kind": "env", "name": "OPENROUTER_API_KEY" }` or
-  `{ "kind": "pasted", "value": "…" }`) or `accounts.<alias>.apiKeyEnv`. That registers the alias with `oauth: false` and
-  a Bearer `Authorization` header.
+For headless deployments where OAuth expiry is unsuitable, configure a static OpenRouter API key through the host's
+remote MCP config, which the stock 2.6.7 host supports with `oauth: false` and a Bearer header: set
+`accounts.<alias>.credential` to `{ "kind": "env", "name": "OPENROUTER_API_KEY" }` or
+`{ "kind": "pasted", "value": "..." }`, or set `accounts.<alias>.apiKeyEnv` to an environment variable name. The key is
+resolved from the environment or the descriptor, passed only to the host's server config, and never returned in a
+preview, commit, status, error, fixture or log. Never paste a key into chat or tool input.
 
 For remote or hosted OpenCode instances that use browser OAuth, set `oauth.redirect_uri` (with `oauth.callback_port`
-for `https:`) or `oauth.auth_server_metadata_url`, globally or per alias under `accounts.<alias>.oauth`.
+for `https:`) or `oauth.auth_server_metadata_url`, globally or per alias under `accounts.<alias>.oauth`. These are
+redirect and metadata settings only, not credentials.
 
 ## Picking an account
 
-`probe`, `credits` and every `plan_*` method take an `account`; `status`, `accounts_list` and every `commit_*` take
-none, and OpenRouter's pass-through tools never take one: the alias is a separate MCP server, so `default` is
+`probe`, `credits` and every `plan_*` method take an optional `account`; `status`, `accounts_list` and every `commit_*`
+take none, and OpenRouter's pass-through tools never take one: the alias is a separate MCP server, so `default` is
 `tools["openrouter"]["<tool>"]` and `work` is `tools["openrouter-work"]["<tool>"]`. A `commit_*` resolves its account from
 the plan its `plan_*` preview answered, so a plan made for `work` is refused by `personal`.
 
-Pass `account: "<alias>"` to `probe`. With two aliases and no account it is refused with `ACCOUNT_REQUIRED`, whose next
-step lists the aliases; an alias the plugin does not serve is `ACCOUNT_UNKNOWN`.
+With one alias, omitting `account` resolves that alias; with two aliases and no account the optional-account methods are
+refused with `ACCOUNT_REQUIRED`, whose next step lists the aliases. An alias the plugin does not serve is
+`ACCOUNT_UNKNOWN`.
 
-Pass-through MCP tools keep their own permission action per alias, `<server>_<tool>`: a rule for `openrouter-work` never
-reaches a tool on `openrouter-personal`.
+Pass-through reads and `send-feedback` keep their own permission action per alias, `<server>_<tool>`: a rule for
+`openrouter-work` never reaches a tool on `openrouter-personal`. Paid direct MCP tools ask every time through the shared
+MCP guard (the typed actions show more before the person decides); `read-only` denies every non-read call.
 
 ## What `probe` answers
 
@@ -57,8 +63,14 @@ reaches a tool on `openrouter-personal`.
 
 The owner id is the OpenCode MCP server name, not a provider account id. The `label` is the plugin's own answer, built
 from the alias: OpenCode's MCP config has no display field and its server list shows only the name. `verified` is always
-`false`: the plugin does not ask OpenRouter who the account is. `probe` reads no catalogue content and returns no
-credential. If OpenCode lists no server for the alias, it refuses with `UNAVAILABLE` and a next step.
+`false`: the plugin does not ask OpenRouter who the account is. `probe` reads no catalogue content, returns no credential
+and claims no provider scopes; OpenCode and the host-owned sign-in show the requested and verified scopes, and unknown
+scope text stays visible. If OpenCode lists no server for the alias, it refuses with `UNAVAILABLE` and a next step.
+
+The plugin requests no OpenCode scope of its own and never widens OpenRouter's MCP OAuth scopes. A wrong-account
+callback, a mismatched alias observation or a credential replaced on one alias is not silently accepted as another
+alias: the host asks for fresh verification and the plugin's `status` and `probe` continue to name each alias's own MCP
+server. Signing in again on one alias recovers that alias without changing the others.
 
 ## Status
 
@@ -77,5 +89,10 @@ OpenCode reports for that alias's server:
 A failure's reason is one line of at most 160 characters, with query values, bearer credentials and token-shaped words
 replaced. The plugin-level state is `error` when registering the accounts or reading the agent or server list failed,
 else `needs_sign_in` when an alias does, else `ready`; an alias's own `error` is reported in its entry, with its reason.
-`accounts_list` returns every configured alias with its server, non-secret connection details and `active` state without
-mutating active credentials; revoking or disconnecting one alias clears only that alias without affecting others.
+`accounts_list` returns every configured alias with its server, non-secret connection id and label as OpenCode reports
+them, and `active` state without mutating credentials. The `openrouter.credits` snapshot is private to the selected alias
+and has no supported filters or params, so one alias's balance never answers for another.
+
+The production sidecar `presentation.v1.json` carries provider artwork and account copy only. A deployment supplies its
+own host brand at render time; neutral and alternate-brand screen fixtures live in `fixtures/beta/screens.json` and
+contain no real account or credential.

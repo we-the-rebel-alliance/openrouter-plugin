@@ -2,8 +2,9 @@
 
 ## What you need
 
-- **OpenCode 2.6.4.** The plugin accepts `>=2.5.1 <2.7.0` and refuses another release with `HOST_UNTESTED`, unless
-  `allowUntestedHost` is `true`.
+- **OpenCode 2.6.7.** The plugin is made for `2.6.7`. Another OpenCode release is not refused: it starts and `status`
+  reports it as untested. Only a missing host function refuses, and names it. `allowUntestedHost` is accepted and has no
+  effect.
 - **An OpenRouter account.** Reads of the public catalogue need a sign-in. The tools that run inference or create media
   also need credit on the account.
 - **Node 24 only to build from source.** A consumer installs the committed `dist/index.js`, so no build step runs in
@@ -12,7 +13,7 @@
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.9
+opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.0-beta
 ```
 
 Restart OpenCode so the plugin's setup runs. It registers one MCP server named `openrouter` for the default account.
@@ -26,7 +27,7 @@ An `opencode.json` entry does the same, and is where named accounts are added:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.9",
+      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.0-beta",
       "options": {
         "access": "ask-changes"
       }
@@ -35,8 +36,10 @@ An `opencode.json` entry does the same, and is where named accounts are added:
 }
 ```
 
-The options are in [configuration](../configuration.md). The plugin stores no credential: every sign-in belongs to
-OpenRouter's hosted MCP server, and OpenCode holds it.
+The options are in [configuration](../configuration.md). The plugin stores no credential; OAuth sign-in belongs to
+OpenRouter's hosted MCP server and is collected by OpenCode's own sign-in. A headless deployment may configure a static
+key through `accounts.<alias>.credential` or `apiKeyEnv`, which passes only to the host's remote MCP config with
+`oauth: false` and never enters tool input, an answer, status or log.
 
 ## Check the install
 

@@ -19,8 +19,8 @@ named `openrouter` for `default` and `openrouter-work` / `openrouter-personal` f
 `https://mcp.openrouter.ai/mcp` and each using OpenCode's own MCP OAuth.
 
 OpenCode's built-in sign-in collects and stores the OAuth credential; the plugin defines no custom auth method and
-accepts no key in tool input. Sign in through OpenCode's MCP sign-in for the alias's server, for example
-`opencode mcp auth openrouter-work` or the host's `/connect` flow. `probe`, `accounts_list` and `status` report only
+accepts no key in tool input. Open `/mcps`, choose the alias's server (`openrouter` or `openrouter-<alias>`) and sign in,
+or run `opencode mcp auth openrouter-work`. `probe`, `accounts_list` and `status` report only
 non-secret server or connection metadata and never a key or token.
 
 For headless deployments where OAuth expiry is unsuitable, configure a static OpenRouter API key through the host's
@@ -87,8 +87,9 @@ OpenCode reports for that alias's server:
 | no entry | `error`, "OpenCode lists no such server" |
 
 A failure's reason is one line of at most 160 characters, with query values, bearer credentials and token-shaped words
-replaced. The plugin-level state is `error` when registering the accounts or reading the agent or server list failed,
-else `needs_sign_in` when an alias does, else `ready`; an alias's own `error` is reported in its entry, with its reason.
+replaced. The plugin-level state is `error` when registering the accounts or reading the agent or server list failed, or
+while a server is still connecting; else `needs_sign_in` when an alias does, else `ready`. Any other `error` of an alias
+is reported in its entry alone, with its reason.
 `accounts_list` returns every configured alias with its server, non-secret connection id and label as OpenCode reports
 them, and `active` state without mutating credentials. The `openrouter.credits` snapshot is private to the selected alias
 and has no supported filters or params, so one alias's balance never answers for another.

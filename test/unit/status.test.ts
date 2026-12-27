@@ -52,12 +52,12 @@ test("status is the answer the contract's builder makes from the same inputs", a
   assert.deepEqual(answer, built)
 })
 
-test("one alias needing a sign-in makes the plugin needs_sign_in, with the contract's next step", async () => {
+test("one alias needing a sign-in makes the plugin needs_sign_in, and the next step names its server", async () => {
   const answer = await status(runtimeFor([entry("work"), entry("personal", "needs_auth", "expired at https://mcp.openrouter.ai/auth?code=abc123")]))
   assert.equal(answer.state, "needs_sign_in")
   assert.equal(answer.accounts[1]?.state, "needs_sign_in")
   assert.equal(answer.accounts[1]?.reason, "expired at https://mcp.openrouter.ai/auth?code=…")
-  assert.equal(answer.nextStep, "Sign in to the account that needs it, then read status again.")
+  assert.equal(answer.nextStep, "Open /mcps, choose openrouter-personal and sign in, or run: opencode mcp auth openrouter-personal.")
 })
 
 test("a failed alias is an error in its own entry, and the plugin itself stays ready", async () => {
@@ -167,4 +167,53 @@ test("accounts_list returns every configured alias with active state without mut
 
 test("accounts_list rejects extra input fields", async () => {
   await assert.rejects(() => run(runtimeFor(), "accounts_list", { extra: "work" }), { message: /^INPUT_INVALID: / })
+})
+
+test("a pending server reports error with retry guidance and writes no account event", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs")
+  const { tmpdir } = await import("node:os")
+  const { join } = await import("node:path")
+  const { createEventLog } = await import("@we-the-rebel-alliance/plugin-contract/telemetry")
+  const home = mkdtempSync(join(tmpdir(), "openrouter-pending-"))
+  const previous = process.env.XDG_DATA_HOME
+  process.env.XDG_DATA_HOME = home
+  try {
+    const answer = await status(runtimeFor([entry("work", "pending"), entry("personal")]))
+    assert.equal(answer.state, "error")
+    assert.deepEqual(answer.accounts[0], { alias: "work", state: "error", reason: "the server is still connecting" })
+    assert.match(answer.nextStep ?? "", /the server is still connecting.*Ask again in a few seconds\./)
+    const log = join(home, "opencode", "plugin-data", "openrouter", "events.jsonl")
+    const recorded = createEventLog({ path: log }).read().filter((event) => event.type.startsWith("account.") && event.data.account === "work")
+    assert.deepEqual(recorded, [])
+    // A reconnect is no sign-in: the account that was ready before writes nothing when it is ready again.
+    let state: "connected" | "pending" = "connected"
+    const base = runtimeFor()
+    const table = handlersFor({ ...base, provider: { ...base.provider, signals: (aliases) => runtimeFor([entry("work", state), entry("personal")]).provider.signals(aliases) } })
+    for (state of ["connected", "pending", "connected"] as const) await table.status!.run({}, { unguardedAgents: async () => ({ ok: true, agents: [] }) } as never)
+    const signedIn = createEventLog({ path: log }).read().filter((event) => event.type === "account.signed_in@1" && event.data.account === "work")
+    assert.equal(signedIn.length, 1)
+  } finally {
+    if (previous === undefined) delete process.env.XDG_DATA_HOME
+    else process.env.XDG_DATA_HOME = previous
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test("sign-in instructions name /mcps and opencode mcp auth, and no source file sends users to /connect", async () => {
+  const { readdirSync, readFileSync, statSync } = await import("node:fs")
+  const { join } = await import("node:path")
+  const { fileURLToPath } = await import("node:url")
+  const { signInNext } = await import("../../src/provider/errors.ts")
+  assert.equal(signInNext("openrouter-work"), "Open /mcps, choose openrouter-work and sign in, or run: opencode mcp auth openrouter-work.")
+  const srcRoot = fileURLToPath(new URL("../../src", import.meta.url))
+  const hits: string[] = []
+  const walk = (dir: string) => {
+    for (const item of readdirSync(dir)) {
+      const full = join(dir, item)
+      if (statSync(full).isDirectory()) walk(full)
+      else if (item.endsWith(".ts") && readFileSync(full, "utf8").includes("/connect")) hits.push(full)
+    }
+  }
+  walk(srcRoot)
+  assert.deepEqual(hits, [])
 })

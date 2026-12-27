@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/openrouter-plugin 0.0.0-beta.1. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/openrouter-plugin 0.0.0-beta.2. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -28682,7 +28682,7 @@ var ToolError = class extends Error {
     this.dispatch = dispatch;
   }
 };
-var signInNext = (server) => `Sign in to OpenRouter for this account: run /connect and choose ${server}, or opencode mcp auth ${server}.`;
+var signInNext = (server) => `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}.`;
 
 // src/handlers/credits.ts
 var METRIC = outputValidator("metric")?.jsonSchema();
@@ -30306,11 +30306,19 @@ function statusHandler(runtime, accountEvents) {
         signals = failed;
       }
       const accounts = accountStatuses(runtime.accounts, signals);
-      accountEvents.record(accounts, {
-        traceparent: call.traceparent,
-        ...call.tracestate === void 0 ? {} : { tracestate: call.tracestate }
-      });
-      return statusAnswer({
+      accountEvents.record(
+        accounts.filter((account) => account.reason !== "the server is still connecting"),
+        {
+          traceparent: call.traceparent,
+          ...call.tracestate === void 0 ? {} : { tracestate: call.tracestate }
+        }
+      );
+      for (const account of accounts) {
+        if (account.reason === "the server is still connecting") {
+          problems.push(`${account.alias}: the server is still connecting. Ask again in a few seconds.`);
+        }
+      }
+      const answer = statusAnswer({
         manifest: runtime.manifest,
         version: runtime.version,
         hostVersion: runtime.hostVersion,
@@ -30318,6 +30326,10 @@ function statusHandler(runtime, accountEvents) {
         problems,
         unguardedAgents: await call.unguardedAgents()
       });
+      const waiting = runtime.accounts.find(
+        ({ alias, profile }) => signals[alias]?.state === "needs_sign_in" && profile?.credential === void 0 && profile?.apiKeyEnv === void 0
+      );
+      return answer.state === "needs_sign_in" && waiting !== void 0 ? { ...answer, nextStep: signInNext(serverName(waiting.alias)) } : answer;
     }
   };
 }

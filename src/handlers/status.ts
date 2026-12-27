@@ -17,6 +17,8 @@ import {
 } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { EMPTY } from "./shared.ts"
+import { signInNext } from "../provider/errors.ts"
+import { serverName } from "../provider/mcp.ts"
 import type { HandlerRuntime } from "./index.ts"
 
 /** `status`: name, version, host, state, one entry per alias, unguarded agents and a next step. */
@@ -42,11 +44,19 @@ export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTel
       }
 
       const accounts = accountStatuses(runtime.accounts, signals)
-      accountEvents.record(accounts, {
-        traceparent: call.traceparent,
-        ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
-      })
-      return statusAnswer({
+      accountEvents.record(
+        accounts.filter((account) => account.reason !== "the server is still connecting"),
+        {
+          traceparent: call.traceparent,
+          ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
+        },
+      )
+      for (const account of accounts) {
+        if (account.reason === "the server is still connecting") {
+          problems.push(`${account.alias}: the server is still connecting. Ask again in a few seconds.`)
+        }
+      }
+      const answer = statusAnswer({
         manifest: runtime.manifest,
         version: runtime.version,
         hostVersion: runtime.hostVersion,
@@ -54,6 +64,11 @@ export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTel
         problems,
         unguardedAgents: await call.unguardedAgents(),
       })
+      // An alias with a configured API key has no sign-in to open.
+      const waiting = runtime.accounts.find(
+        ({ alias, profile }) => signals[alias]?.state === "needs_sign_in" && profile?.credential === undefined && profile?.apiKeyEnv === undefined,
+      )
+      return answer.state === "needs_sign_in" && waiting !== undefined ? { ...answer, nextStep: signInNext(serverName(waiting.alias)) } : answer
     },
   }
 }

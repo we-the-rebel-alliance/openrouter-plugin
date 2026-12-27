@@ -35,7 +35,7 @@ forced confirmation through the shared MCP guard's fresh inner call id.
 
 ## Publishes
 
-`v0.0.0-beta.1` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
+`v0.0.0-beta.2` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
 `release.yml`. The GitHub Release carries:
 
 | Artefact | Schema or API version |
@@ -44,7 +44,7 @@ forced confirmation through the shared MCP guard's fresh inner call id.
 | `conformance.json`, from `plugin-kit check --json` | plugin-contract v0.0.0-beta.2 |
 | `SHA256SUMS`, the SHA-256 digest of each artefact above | the `sha256sum` format |
 
-Nothing is published to npm. A consumer pins `github:we-the-rebel-alliance/openrouter-plugin#v0.0.0-beta.1`, and the
+Nothing is published to npm. A consumer pins `github:we-the-rebel-alliance/openrouter-plugin#v0.0.0-beta.2`, and the
 committed `dist/index.js` is what the tag installs. Only the owner decides a release.
 
 ## Consumes

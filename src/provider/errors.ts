@@ -35,4 +35,4 @@ export class ToolError extends Error {
 
 /** The sign-in sentence for one alias's server. */
 export const signInNext = (server: string) =>
-  `Sign in to OpenRouter for this account: run /connect and choose ${server}, or opencode mcp auth ${server}.`
+  `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}.`

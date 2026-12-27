@@ -55,7 +55,7 @@ wrong-account observation. All fixtures are synthetic and use no live provider, 
   permission, and does not retry a failed paid call.
 - A wrapped spend commit emits `changed` for `openrouter.credits`; a direct pass-through vendor call does not emit the
   plugin's bus event, so balance readers pull the snapshot for exact state.
-- `v0.0.0-beta.1` is a beta release for OpenCode 2.6.7.
+- `v0.0.0-beta.2` is a beta release for OpenCode 2.6.7.
 
 ## The committed bundle
 

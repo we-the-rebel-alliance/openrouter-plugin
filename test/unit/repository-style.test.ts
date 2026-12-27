@@ -98,7 +98,7 @@ type Workflow = { readonly jobs?: Readonly<Record<string, WorkflowJob>>; readonl
 const workflow = (path: string) => parseYaml(read(path)) as Workflow
 
 /** The reviewed commit of the organisation's .github repository that the release workflow is pinned to. */
-const RELEASE_COMMIT = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
+const RELEASE_COMMIT = "676c58ee37ae4d3661ffca68150f37bfe84adabc"
 
 /** The caller's `uses:` for one of the organisation's reusable workflows, at `master` unless it is the release. */
 const reusable = (name: string) =>
@@ -164,9 +164,9 @@ test("the package names its release, its host range and its contract pin", () =>
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } } }
     readonly devDependencies: Readonly<Record<string, string>>
   }
-  assert.equal(pkg.version, "0.0.0-beta.2", "the package version")
+  assert.equal(pkg.version, "0.0.0-beta.3", "the package version")
   assert.deepEqual(pkg.capabilities.plugin.host, { opencode: "2.6.7", tested: [] }, "the host range")
-  const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.2"
+  const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3"
   assert.equal(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"], contract, "the contract pin")
   for (const name of ["@opencode/plugin", "@opencode/sdk"]) assert.equal(pkg.devDependencies[name], "2.6.7", name)
 
@@ -174,10 +174,10 @@ test("the package names its release, its host range and its contract pin", () =>
     readonly packages: Record<string, { readonly version?: string; readonly resolved?: string }>
   }
   const pinned = lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"]
-  assert.equal(pinned?.version, "0.0.0-beta.2", "the lockfile contract version")
+  assert.equal(pinned?.version, "0.0.0-beta.3", "the lockfile contract version")
   assert.equal(
     pinned?.resolved,
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#e6eb2d0715665d27fbe5f921171c5de224d2c3bd",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#adf52f959f68bab604d8a28c457f7d60a1517986",
     "the lockfile contract commit",
   )
   assert.doesNotMatch(read("package-lock.json"), /git\+ssh:/u, "the lockfile resolves a dependency over ssh")

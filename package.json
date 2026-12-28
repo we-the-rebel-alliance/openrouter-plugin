@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/openrouter-plugin",
-  "version": "0.0.0-beta.5",
+  "version": "0.0.10",
   "private": true,
   "description": "OpenRouter's hosted MCP tools for an OpenCode agent: models, pricing, credit, generations, media and feedback",
   "license": "MIT",
@@ -120,6 +120,15 @@
                 "type": "object",
                 "description": "Per-alias OAuth redirect and metadata overrides for remote or hosted OpenCode instances.",
                 "properties": {
+                  "redirectUri": {
+                    "type": "string"
+                  },
+                  "callbackPort": {
+                    "type": "integer"
+                  },
+                  "authServerMetadataUrl": {
+                    "type": "string"
+                  },
                   "redirect_uri": {
                     "type": "string"
                   },
@@ -140,17 +149,29 @@
           "type": "object",
           "description": "Default OAuth redirect and metadata overrides for remote or hosted OpenCode instances.",
           "properties": {
-            "redirect_uri": {
+            "redirectUri": {
               "type": "string",
               "description": "A hosted https: or loopback http: OAuth redirect URL."
             },
+            "callbackPort": {
+              "type": "integer",
+              "description": "The local port a proxy forwards an https: redirect to; set only with an https: redirectUri."
+            },
+            "authServerMetadataUrl": {
+              "type": "string",
+              "description": "An https: OAuth authorization-server metadata URL to read instead of OpenRouter's discovery."
+            },
+            "redirect_uri": {
+              "type": "string",
+              "description": "Legacy alias for redirectUri: a hosted https: or loopback http: OAuth redirect URL."
+            },
             "callback_port": {
               "type": "integer",
-              "description": "The local port a proxy forwards an https: redirect to; set only with an https: redirect_uri."
+              "description": "Legacy alias for callbackPort: the local port a proxy forwards an https: redirect to; set only with an https: redirect_uri."
             },
             "auth_server_metadata_url": {
               "type": "string",
-              "description": "An https: OAuth authorization-server metadata URL to read instead of OpenRouter's discovery."
+              "description": "Legacy alias for authServerMetadataUrl: an https: OAuth authorization-server metadata URL to read instead of OpenRouter's discovery."
             }
           },
           "additionalProperties": false
@@ -2152,7 +2173,7 @@
     "@opencode/plugin": "2.6.7",
     "@opencode/sdk": "2.6.7",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.7",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"

@@ -19,7 +19,7 @@ Two aliases, with changes asking first:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.0-beta.5",
+      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.10",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -40,7 +40,8 @@ Two aliases, with changes asking first:
   names an environment variable. The plugin passes a resolved key only to the host's remote MCP config with
   `oauth: false` and a Bearer header, never to a tool input, answer, status or log. The alias names the OpenCode MCP
   server, `openrouter` for `default` and `openrouter-<alias>` otherwise.
-- `oauth` sets default `redirect_uri`, `callback_port` and `auth_server_metadata_url` overrides for hosted or remote
+- `oauth` sets default `redirectUri`, `callbackPort` and `authServerMetadataUrl` overrides (legacy snake_case
+  `redirect_uri`, `callback_port` and `auth_server_metadata_url` are also accepted) for hosted or remote
   OpenCode instances.
 - `allowUntestedHost` is accepted and has no effect. The plugin is made for OpenCode 2.6.7; another release is not
   refused: it starts and `status` reports it as untested. Only a missing host function refuses, and names it.

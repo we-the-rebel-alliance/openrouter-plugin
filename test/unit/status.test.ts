@@ -60,13 +60,13 @@ test("one alias needing a sign-in makes the plugin needs_sign_in, and the next s
   assert.equal(answer.nextStep, "Open /mcps, choose openrouter-personal and sign in, or run: opencode mcp auth openrouter-personal.")
 })
 
-test("a failed alias is an error in its own entry, and the plugin itself stays ready", async () => {
+test("a failed alias puts the plugin in error state with the redacted reason as nextStep", async () => {
   const answer = await status(runtimeFor([entry("work", "failed", "the provider said Bearer abcdefghijklmnop"), entry("personal")]))
-  // The contract's builder reserves the plugin-level error for its own problems; an account's failure is its entry.
-  assert.equal(answer.state, "ready")
+  // plugin-contract 0.8.1 reports an account error at the plugin level so callers never treat it as ready.
+  assert.equal(answer.state, "error")
   assert.equal(answer.accounts[0]?.state, "error")
   assert.equal(answer.accounts[0]?.reason, "the provider said Bearer …")
-  assert.equal(answer.nextStep, null)
+  assert.equal(answer.nextStep, "the provider said Bearer …")
 })
 
 test("an account registration problem is an error before any account state", async () => {

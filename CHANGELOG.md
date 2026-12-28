@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.10 (2026-12-28)
+
+- **OAuth redirects:** accepts camelCase `redirectUri`, `callbackPort` and `authServerMetadataUrl` in `options.oauth` and `options.accounts.<alias>.oauth` alongside legacy snake_case keys (refusing conflicting pairs with `OPTIONS_INVALID`).
+- **Contract:** updates `plugin-contract` to `v0.8.1` (`ac788505`) and rebuilds `dist/index.js`.
+
 ## 0.0.0-beta.5 (2026-12-28)
 
 - **Contract:** updates `plugin-contract` to `v0.0.0-beta.7` (`3a916c63`) and rebuilds `dist/index.js`.

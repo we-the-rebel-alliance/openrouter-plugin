@@ -200,11 +200,65 @@ test("top-level and per-alias oauth overrides apply hosted redirect_uri, callbac
   await registration.dispose?.()
 })
 
+test("top-level and per-alias oauth overrides apply camelCase redirectUri, callbackPort and metadata URL", async () => {
+  const { fake, servers } = context()
+  const registration = await registerOpenRouterAccounts(fake, manifest, {
+    oauth: {
+      redirectUri: "https://vm.example.test/oauth/callback",
+      callbackPort: 8765,
+      authServerMetadataUrl: "https://auth.example.test/.well-known/oauth-authorization-server",
+    },
+    accounts: {
+      work: {},
+      local: { oauth: { redirectUri: "http://127.0.0.1:9000/callback" } },
+    },
+  })
+  assert.deepEqual(registration.problems, [])
+  assert.deepEqual(servers.get("openrouter-work"), {
+    type: "remote",
+    url: MCP_URL,
+    oauth: {
+      redirect_uri: "https://vm.example.test/oauth/callback",
+      callback_port: 8765,
+      auth_server_metadata_url: "https://auth.example.test/.well-known/oauth-authorization-server",
+    },
+  })
+  assert.deepEqual(servers.get("openrouter-local"), {
+    type: "remote",
+    url: MCP_URL,
+    oauth: {
+      redirect_uri: "http://127.0.0.1:9000/callback",
+      auth_server_metadata_url: "https://auth.example.test/.well-known/oauth-authorization-server",
+    },
+  })
+  await registration.dispose?.()
+})
+
 test("invalid oauth options are refused with OPTIONS_INVALID", async () => {
-  assert.throws(() => readOpenRouterOptions({ oauth: { redirect_uri: "https://vm.example.test/cb" } }), /OPTIONS_INVALID:.*callback_port/)
-  assert.throws(() => readOpenRouterOptions({ oauth: { redirect_uri: "http://127.0.0.1:8765/cb", callback_port: 8765 } }), /OPTIONS_INVALID:.*callback_port/)
-  assert.throws(() => readOpenRouterOptions({ oauth: { redirect_uri: "https://user:secret@vm.example.test/cb", callback_port: 8765 } }), /OPTIONS_INVALID:.*credentials/)
+  assert.throws(() => readOpenRouterOptions({ oauth: { redirectUri: "https://vm.example.test/cb" } }), /OPTIONS_INVALID:.*callbackPort/)
+  assert.throws(() => readOpenRouterOptions({ oauth: { redirect_uri: "https://vm.example.test/cb" } }), /OPTIONS_INVALID:.*callbackPort/)
+  assert.throws(() => readOpenRouterOptions({ oauth: { redirectUri: "http://127.0.0.1:8765/cb", callbackPort: 8765 } }), /OPTIONS_INVALID:.*callbackPort/)
+  assert.throws(() => readOpenRouterOptions({ oauth: { redirect_uri: "http://127.0.0.1:8765/cb", callback_port: 8765 } }), /OPTIONS_INVALID:.*callbackPort/)
+  assert.throws(() => readOpenRouterOptions({ oauth: { redirectUri: "https://user:secret@vm.example.test/cb", callbackPort: 8765 } }), /OPTIONS_INVALID:.*credentials/)
   assert.throws(() => readOpenRouterOptions({ oauth: { auth_server_metadata_url: "http://insecure.test/meta" } }), /OPTIONS_INVALID:.*https:/)
+  assert.throws(
+    () => readOpenRouterOptions({ oauth: { redirectUri: "https://vm.example.test/cb", redirect_uri: "https://other.example.test/cb", callbackPort: 8765 } }),
+    /OPTIONS_INVALID:.*cannot set both redirectUri and redirect_uri/,
+  )
+  assert.throws(
+    () => readOpenRouterOptions({ oauth: { redirectUri: "https://vm.example.test/cb", callbackPort: 8765, callback_port: 8766 } }),
+    /OPTIONS_INVALID:.*cannot set both callbackPort and callback_port/,
+  )
+  assert.throws(
+    () =>
+      readOpenRouterOptions({
+        oauth: {
+          authServerMetadataUrl: "https://auth.example.test/meta",
+          auth_server_metadata_url: "https://other.example.test/meta",
+        },
+      }),
+    /OPTIONS_INVALID:.*cannot set both authServerMetadataUrl and auth_server_metadata_url/,
+  )
 })
 
 test("accounts_list reads only OpenCode's non-secret connection id and label", async () => {

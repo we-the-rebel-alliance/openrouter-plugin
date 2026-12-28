@@ -30,8 +30,9 @@ remote MCP config, which the stock 2.6.7 host supports with `oauth: false` and a
 resolved from the environment or the descriptor, passed only to the host's server config, and never returned in a
 preview, commit, status, error, fixture or log. Never paste a key into chat or tool input.
 
-For remote or hosted OpenCode instances that use browser OAuth, set `oauth.redirect_uri` (with `oauth.callback_port`
-for `https:`) or `oauth.auth_server_metadata_url`, globally or per alias under `accounts.<alias>.oauth`. These are
+For remote or hosted OpenCode instances that use browser OAuth, set `oauth.redirectUri` (with `oauth.callbackPort`
+for `https:`) or `oauth.authServerMetadataUrl`, globally or per alias under `accounts.<alias>.oauth` (legacy snake_case
+`redirect_uri`, `callback_port` and `auth_server_metadata_url` are also accepted). These are
 redirect and metadata settings only, not credentials.
 
 ## Picking an account

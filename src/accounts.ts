@@ -40,7 +40,14 @@ export interface OpenRouterAccountsRegistration extends AccountsRegistration {
 }
 
 const ENV_NAME = /^[A-Z_][A-Z0-9_]*$/
-const OAUTH_KEYS = new Set(["redirect_uri", "callback_port", "auth_server_metadata_url"])
+const OAUTH_KEYS = new Set([
+  "redirectUri",
+  "callbackPort",
+  "authServerMetadataUrl",
+  "redirect_uri",
+  "callback_port",
+  "auth_server_metadata_url",
+])
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"])
 const MAX_METADATA_URL_LENGTH = 2048
 
@@ -82,34 +89,61 @@ function metadataUrlProblem(value: string): string | undefined {
   return undefined
 }
 
+function readOAuthPair(raw: Record<string, unknown>, camel: string, snake: string, prefix: string): { readonly key: string; readonly value: unknown } | undefined {
+  const hasCamel = raw[camel] !== undefined
+  const hasSnake = raw[snake] !== undefined
+  if (hasCamel && hasSnake) {
+    throw invalidOption(prefix, `cannot set both ${camel} and ${snake}`, `Keep only ${camel} (or ${snake}).`)
+  }
+  if (hasCamel) return { key: camel, value: raw[camel] }
+  if (hasSnake) return { key: snake, value: raw[snake] }
+  return undefined
+}
+
 function parseOAuthOverrides(raw: unknown, prefix: string, checkConsistency: boolean): OAuthOverrides | undefined {
   if (raw === undefined) return undefined
-  if (!plain(raw)) throw invalidOption(prefix, "is not an object", `Set ${prefix} to an object such as { "redirect_uri": "https://..." }.`)
+  if (!plain(raw)) throw invalidOption(prefix, "is not an object", `Set ${prefix} to an object such as { "redirectUri": "https://..." }.`)
   for (const key of Object.keys(raw)) {
-    if (!OAUTH_KEYS.has(key)) throw invalidOption(`${prefix}.${key}`, "is not an oauth option", "Remove it. Supported keys are redirect_uri, callback_port, auth_server_metadata_url.")
+    if (!OAUTH_KEYS.has(key)) {
+      throw invalidOption(
+        `${prefix}.${key}`,
+        "is not an oauth option",
+        "Remove it. Supported keys are redirectUri, callbackPort, authServerMetadataUrl (or snake_case redirect_uri, callback_port, auth_server_metadata_url).",
+      )
+    }
   }
-  const redirectUriRaw = raw.redirect_uri
+  const redirectEntry = readOAuthPair(raw, "redirectUri", "redirect_uri", prefix)
   let redirectUri: string | undefined
-  if (redirectUriRaw !== undefined) {
-    if (typeof redirectUriRaw !== "string") throw invalidOption(`${prefix}.redirect_uri`, "must be a string", "Set redirect_uri to a valid https: or loopback http: URL.")
-    const trimmed = redirectUriRaw.trim()
+  if (redirectEntry !== undefined) {
+    if (typeof redirectEntry.value !== "string") {
+      throw invalidOption(`${prefix}.${redirectEntry.key}`, "must be a string", `Set ${redirectEntry.key} to a valid https: or loopback http: URL.`)
+    }
+    const trimmed = redirectEntry.value.trim()
     const problem = redirectProblem(trimmed)
-    if (problem !== undefined) throw invalidOption(`${prefix}.redirect_uri`, problem, "Use an https: redirect URL with callback_port, or a loopback http: URL with a port.")
+    if (problem !== undefined) {
+      throw invalidOption(`${prefix}.${redirectEntry.key}`, problem, "Use an https: redirect URL with callbackPort, or a loopback http: URL with a port.")
+    }
     redirectUri = trimmed
   }
-  const callbackPortRaw = raw.callback_port
+  const callbackEntry = readOAuthPair(raw, "callbackPort", "callback_port", prefix)
   let callbackPort: number | undefined
-  if (callbackPortRaw !== undefined) {
-    if (!isPort(callbackPortRaw)) throw invalidOption(`${prefix}.callback_port`, "must be a whole number from 1 to 65535", "Set callback_port to the local port that receives the forwarded callback.")
-    callbackPort = callbackPortRaw
+  if (callbackEntry !== undefined) {
+    if (!isPort(callbackEntry.value)) {
+      throw invalidOption(`${prefix}.${callbackEntry.key}`, "must be a whole number from 1 to 65535", `Set ${callbackEntry.key} to the local port that receives the forwarded callback.`)
+    }
+    callbackPort = callbackEntry.value
   }
-  const metadataRaw = raw.auth_server_metadata_url
+  const metadataEntry = readOAuthPair(raw, "authServerMetadataUrl", "auth_server_metadata_url", prefix)
   let authServerMetadataUrl: string | undefined
-  if (metadataRaw !== undefined) {
-    if (typeof metadataRaw !== "string") throw invalidOption(`${prefix}.auth_server_metadata_url`, "must be a string", "Set auth_server_metadata_url to an https: OAuth metadata URL.")
-    const trimmed = metadataRaw.trim()
+  if (metadataEntry !== undefined) {
+    if (typeof metadataEntry.value !== "string") {
+      throw invalidOption(`${prefix}.${metadataEntry.key}`, "must be a string", `Set ${metadataEntry.key} to an https: OAuth metadata URL.`)
+    }
+    const trimmed = metadataEntry.value.trim()
     const problem = metadataUrlProblem(trimmed)
-    if (problem !== undefined) throw invalidOption(`${prefix}.auth_server_metadata_url`, problem, "Set auth_server_metadata_url to a valid https: URL.")
+    if (problem !== undefined) {
+      throw invalidOption(`${prefix}.${metadataEntry.key}`, problem, `Set ${metadataEntry.key} to a valid https: URL.`)
+    }
     authServerMetadataUrl = trimmed
   }
   if (checkConsistency) checkMergedOAuth(redirectUri, callbackPort, prefix)
@@ -124,10 +158,10 @@ function checkMergedOAuth(redirectUri: string | undefined, callbackPort: number 
   if (redirectUri === undefined) return
   const hosted = new URL(redirectUri).protocol === "https:"
   if (hosted && callbackPort === undefined) {
-    throw invalidOption(`${prefix}.callback_port`, "must be set with an https: redirect_uri", "Set callback_port to the local port your proxy forwards the redirect to.")
+    throw invalidOption(`${prefix}.callbackPort`, "must be set with an https: redirectUri", "Set callbackPort (or callback_port) to the local port your proxy forwards the redirect to.")
   }
   if (!hosted && callbackPort !== undefined) {
-    throw invalidOption(`${prefix}.callback_port`, "applies only to an https: redirect_uri", "Remove callback_port: a loopback redirect already names its port.")
+    throw invalidOption(`${prefix}.callbackPort`, "applies only to an https: redirectUri", "Remove callbackPort (or callback_port): a loopback redirect already names its port.")
   }
 }
 

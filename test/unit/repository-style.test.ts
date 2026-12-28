@@ -164,9 +164,9 @@ test("the package names its release, its host range and its contract pin", () =>
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } } }
     readonly devDependencies: Readonly<Record<string, string>>
   }
-  assert.equal(pkg.version, "0.0.0-beta.5", "the package version")
+  assert.equal(pkg.version, "0.0.10", "the package version")
   assert.deepEqual(pkg.capabilities.plugin.host, { opencode: "2.6.7", tested: [] }, "the host range")
-  const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.7"
+  const contract = "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1"
   assert.equal(pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"], contract, "the contract pin")
   for (const name of ["@opencode/plugin", "@opencode/sdk"]) assert.equal(pkg.devDependencies[name], "2.6.7", name)
 
@@ -174,10 +174,10 @@ test("the package names its release, its host range and its contract pin", () =>
     readonly packages: Record<string, { readonly version?: string; readonly resolved?: string }>
   }
   const pinned = lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"]
-  assert.equal(pinned?.version, "0.0.0-beta.7", "the lockfile contract version")
+  assert.equal(pinned?.version, "0.8.1", "the lockfile contract version")
   assert.equal(
     pinned?.resolved,
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#3a916c63e9f3696ad9be5793f2ce54d6eda71444",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#ac7885054679c116c4df5633dfd6a258063fd324",
     "the lockfile contract commit",
   )
   assert.doesNotMatch(read("package-lock.json"), /git\+ssh:/u, "the lockfile resolves a dependency over ssh")

@@ -35,23 +35,23 @@ forced confirmation through the shared MCP guard's fresh inner call id.
 
 ## Publishes
 
-`v0.0.0-beta.3` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
+`v0.0.0-beta.4` is a beta release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
 `release.yml`. The GitHub Release carries:
 
 | Artefact | Schema or API version |
 |---|---|
 | `we-the-rebel-alliance-openrouter-plugin-<version>.tgz`, the `npm pack` tarball of `@we-the-rebel-alliance/openrouter-plugin` | capabilities schema version 2; OpenCode's plugin API 2.6.7 (exact host `2.6.7`, pending stock binary evidence) |
-| `conformance.json`, from `plugin-kit check --json` | plugin-contract v0.0.0-beta.3 |
+| `conformance.json`, from `plugin-kit check --json` | plugin-contract v0.0.0-beta.6 |
 | `SHA256SUMS`, the SHA-256 digest of each artefact above | the `sha256sum` format |
 
-Nothing is published to npm. A consumer pins `github:we-the-rebel-alliance/openrouter-plugin#v0.0.0-beta.3`, and the
+Nothing is published to npm. A consumer pins `github:we-the-rebel-alliance/openrouter-plugin#v0.0.0-beta.4`, and the
 committed `dist/index.js` is what the tag installs. Only the owner decides a release.
 
 ## Consumes
 
 | What | How it is pinned |
 |---|---|
-| `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.3 | pinned at commit `adf52f959f68bab604d8a28c457f7d60a1517986` in `package-lock.json` |
+| `@we-the-rebel-alliance/plugin-contract` v0.0.0-beta.6 | pinned at commit `c8fbd1b6d9af4bdb8459ef82f6979051c16aed23` in `package-lock.json` |
 | OpenCode's plugin API from `@opencode/plugin` and `@opencode/sdk` | exact version `2.6.7`; the supported host is exact `2.6.7` with `tested` empty pending stock binary evidence |
 | OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp` | no version; the plugin reads its 31 tools at runtime |
 

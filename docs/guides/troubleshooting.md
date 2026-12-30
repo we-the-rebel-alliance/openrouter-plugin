@@ -42,8 +42,9 @@ or send off.
   accepted and has no effect.
 
 OpenRouter's own tools take no account. The alias is the server, so use `tools["openrouter-work"]["list-models"]` for
-`work`. `probe` shows which server an alias uses. A tool OpenRouter adds later asks by default; do not look for
-another route. `tools.openrouter.credits` is the private balance of the selected alias and has no supported filters;
+`work`. `probe` shows which server an alias uses. A tool OpenRouter adds later matches no declared row: under
+`options.access: "all"` it is allowed by default, `ask-changes` prompts for it, `read-only` denies it, and manifest
+`effect: "deny"` and explicit user OpenCode rules always apply; do not look for another route. `tools.openrouter.credits` is the private balance of the selected alias and has no supported filters;
 `models`, `providers`, `keys`, `presets` and `batches` are the other five free snapshot reads.
 
 Every error reads `CODE: What happened. Next step: What to do.` The full list is in [errors](../reference/errors.md).

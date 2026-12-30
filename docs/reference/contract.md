@@ -13,9 +13,9 @@ host's remote MCP server config without exposing it.
 
 It is for a person who works with OpenRouter models and wants their agent to compare them, read the account's credit and
 generations, and send bounded messages or media in the same session as their other work. Seven typed preview-then-commit
-spend actions, six free snapshot sources and one `changed` bus event keep a paid call and a dashboard honest. Permissions
-are allow-by-default under `access: "all"`; `ask-changes` asks before every mutating method or pass-through tool and
-`read-only` denies mutating calls, while explicit user rules, operator policies and `effect: "deny"` always apply. On
+spend actions, six free snapshot sources and one `changed` bus event keep a paid call and a dashboard honest. Under
+`options.access: "all"` non-denied methods are allowed by default; `ask-changes` prompts for mutating and undeclared
+calls, `read-only` denies them, and manifest `effect: "deny"` and explicit user OpenCode rules always apply. On
 stock OpenCode 2.6.7, every typed commit runs once under its plan binding with no pricing or key-limit pre-read and no
 local host USD ceiling; a host-signed grant path stays strictly USD-bounded.
 
@@ -37,7 +37,7 @@ the shared MCP guard's fresh inner call id; under `ask-changes` it asks freshly 
 
 ## Publishes
 
-`v0.0.11` is a release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
+`v0.0.12` is a release for OpenCode 2.6.7. An annotated tag `v<version>` on a green commit of `master` starts
 `release.yml`. The GitHub Release carries:
 
 | Artefact | Schema or API version |
@@ -46,7 +46,7 @@ the shared MCP guard's fresh inner call id; under `ask-changes` it asks freshly 
 | `conformance.json`, from `plugin-kit check --json` | plugin-contract v0.8.3 |
 | `SHA256SUMS`, the SHA-256 digest of each artefact above | the `sha256sum` format |
 
-Nothing is published to npm. A consumer pins `github:we-the-rebel-alliance/openrouter-plugin#v0.0.11`, and the
+Nothing is published to npm. A consumer pins `github:we-the-rebel-alliance/openrouter-plugin#v0.0.12`, and the
 committed `dist/index.js` is what the tag installs. Only the owner decides a release.
 
 ## Consumes

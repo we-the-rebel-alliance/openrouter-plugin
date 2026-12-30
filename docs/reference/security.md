@@ -80,7 +80,8 @@ A bounded action validates required fields: `plan_message` requires `max_tokens`
 `/v1/audio/speech`, passes through extra body fields such as `temperature`, states length unknown when no output-token
 bound is given, and refuses `model`, `models`, `provider` and `max_completion_tokens`. The restored `plan_decision`
 action has an input-character bound from its state and questions; OpenRouter exposes no output-token field for it, so
-paid dispatch also depends on the verified provider key spend limit, and its direct MCP tool remains refused.
+paid dispatch also depends on the verified provider key spend limit, and its direct MCP tool follows the access
+table.
 
 A permission ask that is declined is final and reaches no provider. A paid failure proven before dispatch reports that
 nothing was dispatched and no charge occurred. A failed paid call after dispatch may have started reports an uncertain
@@ -104,12 +105,13 @@ contract's `access` module, are the only gate:
 | `ask-changes` | run | ask first | ask first |
 | `read-only` | run | denied | denied |
 
-Permissions are allow-by-default under `all`: every declared method and pass-through tool runs without forcing a prompt.
-`ask-changes` asks before every mutating method or pass-through tool, `read-only` denies mutating calls, and explicit
-user OpenCode rules, operator policies and `effect: "deny"` always apply. The seven action-backed raw paid MCP tools and
+Under `options.access: "all"` non-denied methods are allowed by default, so every declared method and pass-through tool
+runs without forcing a prompt. `ask-changes` prompts for mutating and undeclared calls, `read-only` denies them, and
+manifest `effect: "deny"` and explicit user OpenCode rules always apply. The seven action-backed raw paid MCP tools and
 the seven spend commits follow the same table, while a commit's fresh inner call id runs without a second question. The
-two recipe reads are plain reads. No `mcp:*` wildcard row is declared; a tool OpenRouter adds later matches no rule and
-asks by default.
+two recipe reads are plain reads. No `mcp:*` wildcard row is declared; a tool OpenRouter adds later matches no declared
+row: under `options.access: "all"` it is allowed by default, `ask-changes` prompts for it, `read-only` denies it, and
+manifest `effect: "deny"` and explicit user OpenCode rules always apply.
 
 ## Spending
 

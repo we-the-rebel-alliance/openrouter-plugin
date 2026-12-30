@@ -405,7 +405,7 @@
     ],
     "status": {
       "name": "openrouter",
-      "version": "0.0.11",
+      "version": "0.0.12",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",

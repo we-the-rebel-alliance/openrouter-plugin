@@ -1,6 +1,6 @@
 ---
 name: openrouter
-description: Find and compare OpenRouter models, endpoints, providers, prices, rankings and presets, and answer docs questions. Use only for OpenRouter; for paid tests, media or failures use openrouter-evaluate, openrouter-images or openrouter-troubleshoot; not generic inference or gateway admin.
+description: Find and compare OpenRouter models, endpoints, providers, prices, rankings, credit, keys, presets and batches, and read docs. Use only for OpenRouter; for paid tests, media or failures use openrouter-evaluate, openrouter-images or openrouter-troubleshoot; not generic inference or gateway admin.
 ---
 
 # OpenRouter research and integration
@@ -29,12 +29,16 @@ table of the alias's batches). Each is read whole for the selected alias and has
 
 ## Call a tool
 
-The plugin's own methods are `tools.openrouter.status`, `tools.openrouter.accounts_list`, `tools.openrouter.probe`,
-`tools.openrouter.credits`, `models`, `providers`, `keys`, `presets`, `batches`, the seven `plan_*` previews and the seven
-`commit_*` commits. OpenRouter's reads are
+The plugin's own methods are `tools.openrouter.status`, `tools.openrouter.accounts_list`, `tools.openrouter.probe`, the
+six free snapshot reads `tools.openrouter.credits`, `models`, `providers`, `keys`, `presets` and `batches`, and the seven
+preview and commit pairs: `plan_image`/`commit_image`, `plan_speech`/`commit_speech`, `plan_video`/`commit_video`,
+`plan_transcription`/`commit_transcription`, `plan_message`/`commit_message`, `plan_batch`/`commit_batch` and
+`plan_decision`/`commit_decision`. OpenRouter's reads are
 pass-through: each alias's MCP server exposes them, so call one as `tools["openrouter"]["list-models"]` for `default`
 (for example `list-models`) or as `tools["openrouter-work"]["list-models"]` for `work`. Read the schema first; the raw
-tool names keep their hyphens. The reviewed concrete tools are the ones these skills name; a tool OpenRouter adds later is refused until it is reviewed, so do not look for another route.
+tool names keep their hyphens. The reviewed concrete tools are the ones these skills name; a tool OpenRouter adds later
+matches no declared row, so under `options.access: "all"` it is allowed by default, `ask-changes` prompts for it,
+`read-only` denies it, and manifest `effect: "deny"` and explicit user OpenCode rules always apply.
 
 Research uses reads only:
 
@@ -53,9 +57,9 @@ signs in to; it is OpenCode's own connection identity, not a provider account. A
 
 ## Stay read-only
 
-`access` is `all` (the default), `ask-changes` or `read-only`. Permissions are allow-by-default under `all`; reads and
-previews run at every level. `ask-changes` asks before every mutating method or pass-through tool, `read-only` denies
-mutating calls, and explicit user OpenCode rules, operator policies and `effect: "deny"` always apply. The seven paid
+`access` is `all` (the default), `ask-changes` or `read-only`. Under `options.access: "all"` non-denied methods are
+allowed by default; `ask-changes` prompts for mutating and undeclared calls, `read-only` denies them, and manifest
+`effect: "deny"` and explicit user OpenCode rules always apply. Reads and previews run at every level. The seven paid
 direct MCP tools (`send-message`, `send-decision`, `send-batch`, `transcribe-audio`, `generate-image`,
 `generate-speech`, `generate-video`) follow the same access table; prefer the typed actions. Route paid work through the
 typed `plan_*` and `commit_*` actions; under `ask-changes` every spend commit asks freshly with

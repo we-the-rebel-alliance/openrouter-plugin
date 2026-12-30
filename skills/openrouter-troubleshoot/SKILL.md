@@ -52,7 +52,9 @@ zero: look the charge up with `get-generation`, `get-batch` or `get-video`. A de
 Diagnostics never call `send-message`, `send-decision`, `send-batch`, `transcribe-audio`, `generate-image`,
 `generate-speech` or `generate-video`.
 
-A tool OpenRouter adds later is refused until it is reviewed. Do not use an unknown or unlisted tool as a workaround.
+A tool OpenRouter adds later matches no declared row: under `options.access: "all"` it is allowed by default,
+`ask-changes` prompts for it, `read-only` denies it, and manifest `effect: "deny"` and explicit user OpenCode rules
+always apply. Do not use an unknown or unlisted tool as a workaround.
 
 ## Feedback only on request
 

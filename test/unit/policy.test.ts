@@ -44,10 +44,11 @@ test("send-feedback follows the access table: allow at all, ask at ask-changes, 
   }
 })
 
-test("a concrete read still runs at every level, while a tool added later asks by default", () => {
+test("a concrete read still runs at every level, while a tool added later matches no rule", () => {
   for (const level of ["all", "ask-changes", "read-only"] as const) {
     const rules = rulesFor(manifest, level, ALIASES)
     assert.equal(evaluate(rules, toolAction("openrouter-work", "list-models")), "allow", level)
+    assert.equal(rules.some((rule) => rule.action === toolAction("openrouter-work", "a-tool-added-later")), false, level)
     assert.equal(evaluate(rules, toolAction("openrouter-work", "a-tool-added-later")), "ask", level)
   }
 })

@@ -126,7 +126,7 @@ test("skills cover catalogue prices, private accounts, bounded billing, refusal 
   assert.match(main, /private account snapshot/)
   assert.match(main, /no supported filters or\s+params/)
   assert.match(main, /declined or blocked change is final/)
-  assert.match(main, /tool OpenRouter adds later is refused until\s+it is reviewed/)
+  assert.match(main, /tool OpenRouter adds later\s+matches no declared row/)
   assert.match(main, /OpenCode is not 2\.6\.7/)
   assert.match(main, /`probe`, every snapshot read.*optional `account`/s)
   assert.match(main, /`accounts_list` and every `commit_<kind>` take none/)
@@ -159,11 +159,25 @@ test("skills cover catalogue prices, private accounts, bounded billing, refusal 
   assert.match(troubleshoot, /ACCOUNT_UNKNOWN/)
   assert.match(troubleshoot, /read `status` again to confirm\s+recovery/)
   assert.match(troubleshoot, /declined or\s+blocked ask is final/)
-  assert.match(troubleshoot, /tool OpenRouter adds later is refused/)
+  assert.match(troubleshoot, /tool OpenRouter adds later matches no declared row/)
   assert.match(troubleshoot, /HOST_UNTESTED/)
   assert.match(troubleshoot, /nothing was dispatched[\s\S]+outcome is uncertain/)
   assert.match(troubleshoot, /no local host USD ceiling/)
   assert.match(troubleshoot, /reconcile with `get-current-key` or `get-credits`/)
+})
+
+test("skills cover every declared snapshot source and every declared spend action", () => {
+  const content = readSkills()
+    .map((skill) => skill.content)
+    .join("\n")
+  for (const source of manifest.sources) {
+    assert.match(content, new RegExp(`\`${source.method}\``), `${source.id} names its method`)
+    assert.match(content, new RegExp(source.id.replaceAll(".", "\\.")), `${source.id} is documented`)
+  }
+  for (const action of manifest.actions) {
+    assert.match(content, new RegExp(`\`${action.preview}\``), `${action.id} names its preview`)
+    assert.match(content, new RegExp(`\`${action.commit}\``), `${action.id} names its commit`)
+  }
 })
 
 test("registerSkills adds every checked skill and returns a disposer", async () => {

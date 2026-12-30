@@ -20,7 +20,7 @@ interface ExpansionTool {
 interface ExpansionFixture {
   readonly $comment: string
   readonly provenance: string
-  readonly unreviewed: { readonly tool: string; readonly class: string; readonly effect: string }
+  readonly unreviewed: { readonly tool: string; readonly class: string; readonly effect?: string }
   readonly tools: readonly ExpansionTool[]
 }
 
@@ -61,13 +61,15 @@ test("every reviewed concrete tool follows allow-by-default at all, ask-changes 
   }
 })
 
-test("a tool added later matches no rule and asks by default on every alias", () => {
+test("a tool added later matches no concrete rule on any alias", () => {
   const tool = fixture.unreviewed.tool
   for (const level of ["all", "ask-changes", "read-only"] as const) {
     const rules = rulesFor(manifest, level, ALIASES)
     for (const alias of ALIASES) {
       const server = SERVER(alias)
-      assert.equal(evaluate(rules, toolAction(server, tool)), "ask", `${server}_${tool} at ${level}`)
+      const action = toolAction(server, tool)
+      assert.equal(rules.some((rule) => rule.action === action), false, `${action} has no concrete rule at ${level}`)
+      assert.equal(evaluate(rules, action), "ask", `${action} falls back to ask without a rule at ${level}`)
     }
   }
 })

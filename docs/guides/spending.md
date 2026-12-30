@@ -85,14 +85,15 @@ and file/image part so the caller can reconcile with `get-generation`, `get-batc
 | `ask-changes` | run | ask first | ask first |
 | `read-only` | run | denied | denied |
 
-Permissions are allow-by-default under `all`; `ask-changes` asks before every mutating method or pass-through tool,
-`read-only` denies mutating calls, and explicit user OpenCode rules, operator policies and `effect: "deny"` always apply.
+Under `options.access: "all"` non-denied methods are allowed by default; `ask-changes` prompts for mutating and
+undeclared calls, `read-only` denies them, and manifest `effect: "deny"` and explicit user OpenCode rules always apply.
 The previews and six free snapshot sources run at every level, so a person can always see the exact request, bound and
 unresolved price status before deciding. `send-feedback` is class `send` and follows the same table; the two recipe reads
 `install-ori-harness` and `spawn-ori-eval` are plain reads.
 
-A tool OpenRouter adds later matches no declared row and asks by default until it is reviewed and added to the concrete
-expansion.
+A tool OpenRouter adds later matches no declared row: under `options.access: "all"` it is allowed by default,
+`ask-changes` prompts for it, `read-only` denies it, and manifest `effect: "deny"` and explicit user OpenCode rules always
+apply until it is reviewed and added to the concrete expansion.
 
 ## Watching the balance
 

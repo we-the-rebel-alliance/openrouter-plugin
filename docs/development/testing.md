@@ -19,8 +19,9 @@ is loaded in the embedded OpenCode 2.6.7 host in `test/host/`. The pack test is 
 
 `test/unit/policy.test.ts`, `manifest.test.ts` and `mcp-expansion.test.ts` read the rules the manifest generates and prove
 allow-by-default permissions under `access: "all"` (every non-denied method and pass-through tool runs), `ask-changes`
-asking before every mutating call, `read-only` denying mutating calls, no stale `effect: "ask"` on any method, and a
-tool added later asking by default at every level.
+prompting for mutating and undeclared calls, `read-only` denying them, no stale `effect: "ask"` on any method, manifest
+`effect: "deny"` and explicit user OpenCode rules always applying, and an undeclared tool following the access level
+through the shared MCP guard.
 
 `test/unit/synthetic-provider.test.ts` drives the fake OpenCode MCP boundary with `fixtures/beta/fake-provider.json`:
 deterministic model, endpoint and price comparison; per-alias private credit snapshots with no undeclared filter; one
@@ -57,7 +58,7 @@ wrong-account observation. All fixtures are synthetic and use no live provider, 
   permission, and does not retry a failed paid call.
 - A wrapped spend commit emits `changed` for `openrouter.credits`; a direct pass-through vendor call does not emit the
   plugin's bus event, so balance readers pull the snapshot for exact state.
-- `v0.0.11` is a release for OpenCode 2.6.7.
+- `v0.0.12` is a release for OpenCode 2.6.7.
 
 ## The committed bundle
 

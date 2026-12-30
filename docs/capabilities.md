@@ -109,7 +109,9 @@ Every method, source, action and bus event the manifest declares.
 - **Sends follow the access table.** `send-feedback` sends feedback about a generation to OpenRouter's team and spends
   nothing; it stays class `send`, so `ask-changes` asks first, `read-only` denies it and `all` allows it by default.
 - **No `mcp:*` wildcard row is declared.** The specific reviewed rows above carry their own classes, so a known read
-  keeps running at `read-only`; a tool OpenRouter adds later matches no rule and asks by default.
+  keeps running at `read-only`; a tool OpenRouter adds later matches no declared rule: under `options.access: "all"` it is
+  allowed by default, `ask-changes` prompts for it, `read-only` denies it, and manifest `effect: "deny"` and explicit user
+  OpenCode rules always apply.
 - **Six free snapshot sources.** `openrouter.credits` is a private `work` `metric` snapshot of the selected alias's
   credit remaining in US dollars, and the purchased and used totals behind it; it reads `get-credits`, has no supported
   filters or params, and its `bus` signal emits `changed` after each wrapped commit. `openrouter.models` and
@@ -139,11 +141,11 @@ Every method, source, action and bus event the manifest declares.
   accepts `audio_url` (with length unknown in the preview) or bounded `audio_base64` with `format`. A batch accepts
   `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/embeddings` and `/v1/audio/speech`, passes through extra
   body fields such as `temperature`, states length unknown when no token bound is present, and refuses `model`, `models`,
-  `provider` and `max_completion_tokens`. The decision action has an input-character bound; its direct MCP tool asks
-  every time through the shared MCP guard.
-- **Permissions are allow-by-default under `all`.** `ask-changes` asks before every mutating method or pass-through tool,
-  `read-only` denies mutating calls, and explicit user OpenCode rules, operator policies and `effect: "deny"` always
-  apply. No method carries a stale `effect: "ask"`. The previews and six free snapshots run at every level, so a person
+  `provider` and `max_completion_tokens`. The decision action has an input-character bound; its direct MCP tool follows
+  the same access table.
+- **Permissions follow the access level.** Under `options.access: "all"` non-denied methods are allowed by
+  default; `ask-changes` prompts for mutating and undeclared calls, `read-only` denies them, and manifest `effect: "deny"`
+  and explicit user OpenCode rules always apply. No method carries a stale `effect: "ask"`. The previews and six free snapshots run at every level, so a person
   can always see the exact request, stated bound and unresolved price status before deciding. Under `ask-changes` paid
   direct MCP tools and commits ask through the shared MCP guard, while a commit's fresh inner call id runs without a
   second question. Credentials stay host-owned: OAuth through

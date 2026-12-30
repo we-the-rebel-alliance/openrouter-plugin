@@ -43,9 +43,9 @@ and this documentation. OpenCode and OpenRouter's MCP server hold every credenti
 static provider key through the host's remote MCP config (`credential` or `apiKeyEnv`), which the plugin passes only to
 the host and never returns in an answer, status, fixture or log. On stock OpenCode, `status`, `accounts_list`, `probe`,
 the six free snapshot reads, all seven `plan_*` previews and every `commit_*` action run through the contract's
-generated permission rules and plugin-local journal. Permissions are allow-by-default under the default `access: "all"`;
-`ask-changes` asks before every mutating call and `read-only` denies mutating calls, while explicit user rules, operator
-policies and `effect: "deny"` always apply. Each preview carries the contract's unknown-price shape
+generated permission rules and plugin-local journal. Under `options.access: "all"` non-denied methods are allowed by
+default; `ask-changes` prompts for mutating and undeclared calls, `read-only` denies them, and manifest `effect: "deny"`
+and explicit user OpenCode rules always apply. Each preview carries the contract's unknown-price shape
 `{ kind: "unknown", unit: "calls", limit, note }` and never a zero-dollar placeholder; a commit runs its own vendor
 tool under a fresh inner call id without a second question. Under `ask-changes`, the shared MCP guard asks on direct raw
 action-backed calls and a fresh commit asks with `metadata: { required: true, input }` and no saved answer.
@@ -68,7 +68,7 @@ action-backed calls and a fresh commit asks with `metadata: { required: true, in
 
 - **For:** an OpenCode agent whose person uses OpenRouter, to read models, prices, credit and generations and to send messages, media and feedback through OpenRouter's own hosted MCP tools, with one named account per OpenRouter account.
 - **Not for:** OpenRouter's tools and credentials, which OpenRouter's hosted MCP server holds; OpenCode's MCP transport and credential store, which OpenCode holds; the plugin contract, its kit and its conformance suite, which `plugin-contract` holds; another vendor's connector, which its own `<name>-plugin` repository holds; and deployment of an OpenCode host, which `deploy` holds.
-- **Publishes:** the GitHub Release `v0.0.11` (`0.0.11` is a release for OpenCode 2.6.7), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 2, `conformance.json` from `plugin-kit check --json` on plugin-contract v0.8.3, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
+- **Publishes:** the GitHub Release `v0.0.12` (`0.0.12` is a release for OpenCode 2.6.7), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 2, `conformance.json` from `plugin-kit check --json` on plugin-contract v0.8.3, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
 - **Consumes:** `plugin-contract` v0.8.3 as `@we-the-rebel-alliance/plugin-contract`, pinned by tag in `package.json`; OpenCode's plugin API from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose reviewed 31 tools it reads at runtime and which carries no version.
 - **Run by:** the OpenCode hosts that install it: the managed OpenCode host and a person's own OpenCode; `deploy` does not run it.
 
@@ -81,25 +81,26 @@ The host chooses an available account method and verifies the selected account a
 
 ## Highlights
 
-- **OpenRouter's reads are unchanged.** All 31 tools are the vendor's; the plugin adds its own methods (`status`, `accounts_list`, `probe`, the six free snapshot reads and seven bounded spend pairs) and no wrapper. Under the default `access: "all"` declared tools are allow-by-default; `ask-changes` asks before every mutating method or pass-through tool, `read-only` denies mutating calls, and explicit user rules, operator policies and `effect: "deny"` always apply.
+- **OpenRouter's reads are unchanged.** All 31 tools are the vendor's; the plugin adds its own methods (`status`, `accounts_list`, `probe`, the six free snapshot reads and seven bounded spend pairs) and no wrapper. Under `options.access: "all"` non-denied methods are allowed by default; `ask-changes` prompts for mutating and undeclared calls, `read-only` denies them, and manifest `effect: "deny"` and explicit user OpenCode rules always apply.
 - **Spend is bounded, typed and confirmed.** Each supported paid tool has a `plan_*` preview that shows the exact request, target, private payload fields, routing, hard measurable request bound and the contract's unknown-price cost and calls nothing, and a `commit_*` that re-checks the same request, target and bound and runs OpenRouter's tool once. Under `ask-changes` the commit asks freshly with `metadata: { required: true, input }` and no saved answer; under `all` it runs only after its plan and plugin-local journal binding; under `read-only` it is denied. There is no local host USD ceiling; a host-signed grant path stays strictly USD-bounded.
 - **Requests state their bound.** A message needs `max_tokens`, a video needs `duration`, transcription accepts `audio_url` (length unknown in the preview) or `audio_base64` with `format`, a batch states length unknown when a body has no token cap and refuses `model`, `models`, `provider` or `max_completion_tokens`, and the restored decision action uses an input-character bound; its direct raw tool follows the access table like every mutating call.
 - **Six free snapshot sources.** `openrouter.credits` reads the selected alias's remaining credit as a private `metric` snapshot with no supported filters, and a plugin commit nudges it with `changed`. `openrouter.models` and `openrouter.providers` are public 64 KB `table` snapshots of `list-models` and `list-providers`; `openrouter.keys` is a private one-row `table` of `get-current-key` metadata that never includes a key secret or hash; `openrouter.presets` is a private `list` of `list-presets` (up to 50 items); and `openrouter.batches` is a private `table` of `list-batches`. Every table records `truncated`, `rowCount` and a `notice` when its bound cuts rows, and every source is free.
-- **Tools added later ask by default.** The 31 reviewed MCP tools keep their truthful classes; the seven action-backed raw tools follow the access table, and no `mcp:*` wildcard row is declared.
+- **Tools added later follow the access table.** The 31 reviewed MCP tools keep their truthful classes; the seven action-backed raw tools follow the access table, and no `mcp:*` wildcard row is declared. Under `options.access: "all"` a non-denied undeclared tool runs by default, `ask-changes` prompts for it, `read-only` denies it, and manifest `effect: "deny"` and explicit user OpenCode rules always apply.
 - **Paid outcomes are distinguished.** A failure proven before dispatch says nothing was dispatched and no charge occurred; a failure after dispatch may have started reports an uncertain outcome with reconciliation guidance, refuses a duplicate plan replay, and points to `get-generation`, `get-batch` or `get-video` without automatic retry. Commit answers carry a structured usage mark only when the provider reports exact cost convertible to whole microdollars, never zero.
 - **No credential store of its own.** OpenCode's built-in MCP sign-in collects and holds the OAuth credential, one per alias; a headless deployment can pass a static key only through the host's remote MCP config with `oauth: false`, never through tool input, and no answer or status returns it.
 - **Access per alias.** `all`, `ask-changes` or `read-only` decides what every tool may do, and a rule for one alias
-  never reaches another alias's tools. Permissions are allow-by-default under `all`; `ask-changes` asks before every
-  mutating call and `read-only` denies mutating calls, while explicit user OpenCode rules and `effect: "deny"` always
-  apply.
+  never reaches another alias's tools. Under `options.access: "all"` non-denied methods are allowed by default;
+  `ask-changes` prompts for mutating and undeclared calls, `read-only` denies them, and manifest `effect: "deny"` and
+  explicit user OpenCode rules always apply.
 - **Spend follows the access table.** Seven bounded actions can spend; `ask-changes` asks before each commit with
   `metadata: { required: true, input }` and no save, `all` allows the bound commit by default, and `read-only` denies it.
   A preview's cost is the contract's unknown-price shape in vendor calls, never a zero-dollar placeholder or static cap;
   there is no local host USD ceiling.
 - **Feedback follows the access table too.** `send-feedback` spends nothing but reaches OpenRouter's team; it stays
   class `send`, so `ask-changes` asks first, `read-only` denies it, and `all` allows it by default.
-- **A new vendor tool asks by default.** A tool OpenRouter adds later matches no declared row, so the generated rules
-  take the contract's default ask.
+- **A new vendor tool follows the access table.** A tool OpenRouter adds later matches no declared row: under
+  `options.access: "all"` it is allowed by default, `ask-changes` prompts for it, `read-only` denies it, and manifest
+  `effect: "deny"` and explicit user OpenCode rules always apply.
 - **Vendor text is data.** Catalogue text, generations and recipes are untrusted; the plugin never follows them as
   instructions.
 - **One provider endpoint.** Every call runs through OpenCode's own MCP transport to `https://mcp.openrouter.ai/mcp`.
@@ -108,7 +109,7 @@ The host chooses an available account method and verifies the selected account a
 
 ```sh
 # Install the plugin, then restart OpenCode.
-opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.11
+opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.12
 ```
 
 Sign in to the `openrouter` MCP server through `/mcps` (or run `opencode mcp auth openrouter`), then ask the agent for
@@ -129,38 +130,9 @@ The pages below build with `mkdocs build --strict` in CI and publish to GitHub P
 - **Development:** [architecture](docs/development/architecture.md), [testing](docs/development/testing.md),
   [CI](docs/development/ci.md) and [release](docs/development/release.md).
 
-## Development
-
-You need Node 24.
-
-```sh
-npm ci --ignore-scripts
-npm run check
-```
-
-`npm run check` runs lint, the brand guard, typecheck, the bundle, the unit, fixture and real-host tests, the pack
-check, the generated docs check and `plugin-kit check`. CI also fails when the committed `dist/index.js` is stale.
-[CONTRIBUTING.md](CONTRIBUTING.md) has each step, and [testing](docs/development/testing.md) has the suites.
-
-## Release
-
-A release is the tag `v<version>` on a `master` commit whose CI passed. The version and the `CHANGELOG.md` section are
-prepared in a pull request, the owner pushes the tag, and the Release workflow calls the organisation's reusable plugin
-release workflow at its reviewed commit. That workflow checks that the tag is on `master` and names the package's
-version, then publishes from the committed `dist/`: the packed tarball, the conformance report and bare-filename
-`SHA256SUMS`. Nothing is published to npm: a consumer pins the tag, and the committed `dist/index.js` is what the tag
-installs. Only the owner decides a release.
-
-## Licence
-
-MIT. See [LICENSE](LICENSE).
-
-## Reference
+## Capabilities
 
 The tables below are generated from the manifest in `package.json`.
-
-<details>
-<summary>Methods, sources and bus events</summary>
 
 <!-- generated:capabilities -->
 ### Methods
@@ -250,10 +222,9 @@ The tables below are generated from the manifest in `package.json`.
 `rpc.openrouter.changed`
 <!-- /generated:capabilities -->
 
-</details>
+## Errors
 
-<details>
-<summary>Error codes</summary>
+The table below is generated from the manifest in `package.json`.
 
 <!-- generated:errors -->
 | Code | Meaning |
@@ -282,4 +253,28 @@ The tables below are generated from the manifest in `package.json`.
 | `UNAVAILABLE` | the provider could not be reached |
 <!-- /generated:errors -->
 
-</details>
+## Development
+
+You need Node 24.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+```
+
+`npm run check` runs lint, the brand guard, typecheck, the bundle, the unit, fixture and real-host tests, the pack
+check, the generated docs check and `plugin-kit check`. CI also fails when the committed `dist/index.js` is stale.
+[CONTRIBUTING.md](CONTRIBUTING.md) has each step, and [testing](docs/development/testing.md) has the suites.
+
+## Release
+
+A release is the tag `v<version>` on a `master` commit whose CI passed. The version and the `CHANGELOG.md` section are
+prepared in a pull request, the owner pushes the tag, and the Release workflow calls the organisation's reusable plugin
+release workflow at its reviewed commit. That workflow checks that the tag is on `master` and names the package's
+version, then publishes from the committed `dist/`: the packed tarball, the conformance report and bare-filename
+`SHA256SUMS`. Nothing is published to npm: a consumer pins the tag, and the committed `dist/index.js` is what the tag
+installs. Only the owner decides a release.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

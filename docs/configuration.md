@@ -19,7 +19,7 @@ Two aliases, with changes asking first:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.11",
+      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.12",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -30,9 +30,9 @@ Two aliases, with changes asking first:
 }
 ```
 
-- `access` sets the generated permission rules. Permissions are allow-by-default under `all`; `ask-changes` asks before
-  every mutating method or pass-through tool, `read-only` denies mutating calls, and explicit user OpenCode rules,
-  operator policies and `effect: "deny"` always apply. Reads and previews run at every level; the seven action-backed raw
+- `access` sets the generated permission rules. Under `options.access: "all"` non-denied methods are allowed by default;
+  `ask-changes` prompts for mutating and undeclared calls, `read-only` denies them, and manifest `effect: "deny"` and
+  explicit user OpenCode rules always apply. Reads and previews run at every level; the seven action-backed raw
   paid MCP tools and the seven spend commits follow the same access table, and a commit's fresh inner call id runs
   without a second question.
 - `accounts` maps each alias to a profile: `{}` for OpenCode's own MCP sign-in, `oauth` for per-alias redirect and

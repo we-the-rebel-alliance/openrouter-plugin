@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.0.12] - 2026-12-30
+
+- **Unified allow-by-default documentation:** replaced every stale pre-v0.8.3 claim that a tool added later asks by
+  default across the README, docs and skills. The docs now state that `options.access: "all"` allows non-denied methods
+  by default, `ask-changes` prompts for mutating and undeclared calls, `read-only` denies them, and manifest
+  `effect: "deny"` and explicit user OpenCode rules always apply.
+- **Canonical README layout:** split `## Reference` into `## Capabilities` and `## Errors` in the standard ten-section
+  order, with the generated blocks kept beside the manifest prose and the install pin at `#v0.0.12`.
+- **Skills completeness:** verified all six snapshot sources (`credits`, `models`, `providers`, `keys`, `presets`,
+  `batches`) and all seven spend actions are documented in `skills/`, with crisp frontmatter descriptions.
+
 ## [0.0.11] - 2026-12-30
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.3` (`cccf84a31421717b335bde9f7d06bf86e5a863ec`)

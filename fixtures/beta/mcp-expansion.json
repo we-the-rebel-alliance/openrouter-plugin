@@ -1,10 +1,9 @@
 {
-  "$comment": "Reviewed concrete expansion of OpenRouter's hosted MCP tools. Synthetic policy data, not a provider recording. Every concrete tool carries its own class and operation; under access all declared tools run allow-by-default, ask-changes asks before every mutating tool, read-only denies mutating tools, and paid tools belong behind the bounded typed actions.",
+  "$comment": "Reviewed concrete expansion of OpenRouter's hosted MCP tools. Synthetic policy data, not a provider recording. Every concrete tool carries its own class and operation; under options.access \"all\" non-denied methods are allowed by default, ask-changes prompts for mutating and undeclared calls, read-only denies them, manifest effect deny and explicit user OpenCode rules always apply, and paid tools belong behind the bounded typed actions.",
   "provenance": "synthetic",
   "unreviewed": {
     "tool": "a-tool-added-later",
-    "class": "write",
-    "effect": "ask"
+    "class": "write"
   },
   "tools": [
     {

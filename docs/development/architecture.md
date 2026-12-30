@@ -69,8 +69,9 @@ key-limit read precedes a paid call, and no local host USD ceiling is configured
 ## Contract-backed decisions
 
 - OpenRouter's 31 reviewed tools stay pass-through `mcp:` methods: the vendor owns them, and each keeps its reviewed
-  class with no stale `effect: "ask"`. Permissions are allow-by-default under `all`; `ask-changes` asks before every
-  mutating tool and `read-only` denies mutating tools, while explicit user rules and `effect: "deny"` always apply. No
+  class with no stale `effect: "ask"`. Under `options.access: "all"` non-denied methods are allowed by default;
+  `ask-changes` prompts for mutating and undeclared calls, `read-only` denies them, and manifest `effect: "deny"` and
+  explicit user OpenCode rules always apply. No
   `mcp:*` wildcard row is declared; each concrete row carries its own class.
 - A pass-through `mcp:` method has no handler (the contract's `register` refuses one) and takes no `account` input, so it
   cannot itself be a `sources` read or an `actions` preview/commit. The plugin's own methods are the exception: the seven

@@ -70,9 +70,10 @@ The plugin's own methods are the exception: `status`, `accounts_list`, `probe`, 
 exact request, target, private payload fields, routing, hard measurable request bound and unresolved price status in
 public output. A commit takes only `{ planId }`, resolves its account from the plan the register kept, re-checks the same
 request, target and bound, and runs OpenRouter's tool once on stock OpenCode 2.6.7 through the shared MCP guard's fresh
-inner call id (no pricing or key-limit pre-read and no local host USD ceiling). Permissions are allow-by-default under
-`all`; `ask-changes` asks freshly with `metadata: { required: true, input }` and no saved answer before every mutating
-call, `read-only` denies mutating calls, and explicit user OpenCode rules and `effect: "deny"` always apply. Paid direct
+inner call id (no pricing or key-limit pre-read and no local host USD ceiling). Under `options.access: "all"` non-denied
+methods are allowed by default; `ask-changes` prompts for mutating and undeclared calls (with
+`metadata: { required: true, input }` and no saved answer on a commit), `read-only` denies them, and manifest
+`effect: "deny"` and explicit user OpenCode rules always apply. Paid direct
 MCP rows follow the same access table; the decision action carries an input-character bound. A commit emits `changed` for
 `openrouter.credits`, the source every spend action applies to, and includes `usage` when the answer carries exact
 `total_cost` (omitting `usage`, never zero, when absent or unconvertible, while keeping the answer and all returned ids,

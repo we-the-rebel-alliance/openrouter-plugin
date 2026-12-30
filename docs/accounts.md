@@ -48,9 +48,9 @@ refused with `ACCOUNT_REQUIRED`, whose next step lists the aliases. An alias the
 `ACCOUNT_UNKNOWN`.
 
 Pass-through reads and `send-feedback` keep their own permission action per alias, `<server>_<tool>`: a rule for
-`openrouter-work` never reaches a tool on `openrouter-personal`. Permissions are allow-by-default under `all`; under
-`ask-changes` every mutating method and pass-through tool asks first, `read-only` denies mutating calls, and explicit
-user OpenCode rules and `effect: "deny"` always apply.
+`openrouter-work` never reaches a tool on `openrouter-personal`. Under `options.access: "all"` non-denied methods are
+allowed by default; `ask-changes` prompts for mutating and undeclared calls, `read-only` denies them, and manifest
+`effect: "deny"` and explicit user OpenCode rules always apply.
 
 ## What `probe` answers
 

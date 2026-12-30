@@ -1,9 +1,7 @@
 /**
- * Decision 0060 Phase 0: `send-feedback` asks first, mechanically, even at `access: "all"`.
- *
- * The manifest's `mcp:send-feedback` row carries `effect: "ask"`, so the contract's `rulesFor` derives an `ask` rule for
- * every alias under the loosest level. OpenCode evaluates that rule before the tool runs, so no agent can send feedback
- * silently at `all`. These tests read the rules the plugin generates and prove the `ask`, rather than trusting the prose.
+ * Allow-by-default permissions under `access: "all"`, with `ask-changes` asking and `read-only` denying every
+ * mutating method and pass-through tool. No method carries a stale `effect: "ask"`; only `effect: "deny"` and explicit
+ * user OpenCode rules narrow the generated rules further.
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -13,18 +11,17 @@ import { manifest } from "../../src/manifest.ts"
 /** The aliases the fixture and the T1 host use, including the default account. */
 const ALIASES = ["default", "work", "personal"] as const
 
-test("the manifest declares send-feedback as a send that asks first", () => {
+test("the manifest declares send-feedback as a send with no stale effect ask", () => {
   assert.deepEqual(manifest.methods["mcp:send-feedback"], {
     class: "send",
     accounts: "optional",
     operations: ["send-feedback"],
-    effect: "ask",
   })
 })
 
-test("send-feedback emits an explicit ask rule under access all and ask-changes, and deny under read-only", () => {
+test("send-feedback follows the access table: allow at all, ask at ask-changes, deny under read-only", () => {
   const cases = [
-    ["all", "ask"],
+    ["all", "allow"],
     ["ask-changes", "ask"],
     ["read-only", "deny"],
   ] as const
@@ -47,7 +44,7 @@ test("send-feedback emits an explicit ask rule under access all and ask-changes,
   }
 })
 
-test("a concrete read still runs under access all and ask-changes, while a tool added later asks by default", () => {
+test("a concrete read still runs at every level, while a tool added later asks by default", () => {
   for (const level of ["all", "ask-changes", "read-only"] as const) {
     const rules = rulesFor(manifest, level, ALIASES)
     assert.equal(evaluate(rules, toolAction("openrouter-work", "list-models")), "allow", level)
@@ -60,12 +57,13 @@ test("a concrete read still runs under access all and ask-changes, while a tool 
 /** The seven commits a spend action runs, in the manifest's order. */
 const COMMITS = manifest.actions.map((action) => action.commit)
 
-test("every spend commit asks at all and ask-changes, and is off under read-only", () => {
+test("every spend commit allows at all, asks under ask-changes, and is off under read-only", () => {
   for (const level of ["all", "ask-changes", "read-only"] as const) {
-    const expected = level === "read-only" ? "deny" : "ask"
+    const expected = level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny"
     const rules = rulesFor(manifest, level, ALIASES)
     for (const method of COMMITS) {
       assert.equal(evaluate(rules, `openrouter.${method}`), expected, `${method} at ${level}`)
+      assert.equal(manifest.methods[method]?.effect, undefined, `${method} carries no stale effect ask`)
     }
   }
 })
@@ -79,20 +77,27 @@ test("every spend preview is a read that runs at every level, so a person can al
   }
 })
 
-test("the credits source read runs at every level, because it spends nothing", () => {
+test("every snapshot source read runs at every level, because each spends nothing", () => {
   for (const level of ["all", "ask-changes", "read-only"] as const) {
     const rules = rulesFor(manifest, level, ALIASES)
-    assert.equal(evaluate(rules, "openrouter.credits"), "allow", `credits at ${level}`)
+    for (const source of manifest.sources) {
+      assert.equal(evaluate(rules, `openrouter.${source.method}`), "allow", `${source.method} at ${level}`)
+    }
   }
 })
 
-test("every action-backed raw paid tool asks in the manifest and through the shared guard", () => {
+test("every action-backed raw paid tool is allow-by-default at all, asks under ask-changes and is denied under read-only", () => {
   const billed = ["send-message", "send-batch", "send-decision", "transcribe-audio", "generate-image", "generate-speech", "generate-video"]
   for (const level of ["all", "ask-changes", "read-only"] as const) {
-    const expected = level === "read-only" ? "deny" : "ask"
+    const expected = level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny"
     for (const tool of billed) {
-      assert.equal(manifest.methods[`mcp:${tool}`]?.effect, "ask", tool)
+      assert.equal(manifest.methods[`mcp:${tool}`]?.effect, undefined, tool)
       assert.equal(evaluate(rulesFor(manifest, level, ALIASES), toolAction("openrouter-work", tool)), expected, `${tool} at ${level}`)
     }
   }
+})
+
+test("the manifest declares no stale effect ask on any method", () => {
+  const asks = Object.entries(manifest.methods).filter(([, item]) => item.effect === "ask").map(([name]) => name)
+  assert.deepEqual(asks, [])
 })

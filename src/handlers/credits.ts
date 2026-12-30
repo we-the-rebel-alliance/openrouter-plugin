@@ -16,6 +16,7 @@ import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register
 import { answerData, number } from "../provider/answer.ts"
 import { ToolError } from "../provider/errors.ts"
 import type { HandlerRuntime } from "./index.ts"
+import { sourceOf } from "./shared.ts"
 const METRIC = outputValidator("metric")?.jsonSchema()
 if (METRIC === undefined) throw new Error("the contract has no metric output")
 
@@ -36,7 +37,7 @@ const SNAPSHOT: JsonSchema = {
 const INPUT: JsonSchema = {
   type: "object",
   properties: {
-    source: { type: "string", const: "credits", description: "The source to read; only credits." },
+    source: { type: "string", description: "The source to read; only credits." },
   },
   additionalProperties: false,
 }
@@ -83,7 +84,8 @@ export function creditsHandler(deps: CreditsDeps) {
     description: DESCRIPTION,
     input: INPUT,
     output: SNAPSHOT,
-    async run(_input: Readonly<Record<string, unknown>>, call: MethodCall) {
+    async run(input: Readonly<Record<string, unknown>>, call: MethodCall) {
+      sourceOf(input, "credits")
       const answer = await deps.runtime.tools.run(call, "get-credits", {})
       const totals = totalsOf(answer)
       if (totals === undefined) {

@@ -1,5 +1,5 @@
 {
-  "$comment": "Reviewed concrete expansion of OpenRouter's hosted MCP tools. Synthetic policy data, not a provider recording. Every concrete tool carries its own class, effect and operation; paid direct MCP tools are refused at every level so work routes through the bounded typed actions.",
+  "$comment": "Reviewed concrete expansion of OpenRouter's hosted MCP tools. Synthetic policy data, not a provider recording. Every concrete tool carries its own class and operation; under access all declared tools run allow-by-default, ask-changes asks before every mutating tool, read-only denies mutating tools, and paid tools belong behind the bounded typed actions.",
   "provenance": "synthetic",
   "unreviewed": {
     "tool": "a-tool-added-later",
@@ -93,53 +93,43 @@
     },
     {
       "tool": "install-ori-harness",
-      "class": "read",
-      "effect": "ask"
+      "class": "read"
     },
     {
       "tool": "spawn-ori-eval",
-      "class": "read",
-      "effect": "ask"
+      "class": "read"
     },
     {
       "tool": "generate-image",
-      "class": "write",
-      "effect": "ask"
+      "class": "write"
     },
     {
       "tool": "generate-speech",
-      "class": "write",
-      "effect": "ask"
+      "class": "write"
     },
     {
       "tool": "generate-video",
-      "class": "write",
-      "effect": "ask"
+      "class": "write"
     },
     {
       "tool": "transcribe-audio",
-      "class": "write",
-      "effect": "ask"
+      "class": "write"
     },
     {
       "tool": "send-batch",
-      "class": "send",
-      "effect": "ask"
+      "class": "send"
     },
     {
       "tool": "send-decision",
-      "class": "send",
-      "effect": "ask"
+      "class": "send"
     },
     {
       "tool": "send-message",
-      "class": "send",
-      "effect": "ask"
+      "class": "send"
     },
     {
       "tool": "send-feedback",
-      "class": "send",
-      "effect": "ask"
+      "class": "send"
     }
   ]
 }

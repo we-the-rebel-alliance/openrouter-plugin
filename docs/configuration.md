@@ -19,7 +19,7 @@ Two aliases, with changes asking first:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.10",
+      "package": "github:we-the-rebel-alliance/openrouter-plugin#v0.0.11",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -30,10 +30,11 @@ Two aliases, with changes asking first:
 }
 ```
 
-- `access` is the ceiling: reads and previews run at every level; every reviewed write or send asks before it runs at
-  `all` and `ask-changes`, and is off under `read-only`; the seven action-backed raw paid MCP tools ask every time
-  through the shared MCP guard (the typed actions show more before the person decides), while a commit's fresh inner
-  call id runs without a second question; the two recipe reads ask at every level.
+- `access` sets the generated permission rules. Permissions are allow-by-default under `all`; `ask-changes` asks before
+  every mutating method or pass-through tool, `read-only` denies mutating calls, and explicit user OpenCode rules,
+  operator policies and `effect: "deny"` always apply. Reads and previews run at every level; the seven action-backed raw
+  paid MCP tools and the seven spend commits follow the same access table, and a commit's fresh inner call id runs
+  without a second question.
 - `accounts` maps each alias to a profile: `{}` for OpenCode's own MCP sign-in, `oauth` for per-alias redirect and
   metadata overrides, or `credential` / `apiKeyEnv` for host-configured headless API-key auth. `credential` is a
   descriptor ({ `"kind": "env", "name": "OPENROUTER_API_KEY" }` or { `"kind": "pasted", "value": "..."` }); `apiKeyEnv`
@@ -50,7 +51,8 @@ Two aliases, with changes asking first:
 
 Seven typed spend actions accept requests with a hard, measurable request bound (or state length unknown for `audio_url`
 transcription and unbounded batches) and disclose an unresolved price status; the decision action states an
-input-character bound. Direct paid MCP tools ask every time through the shared MCP guard. On stock OpenCode 2.6.7, every
-typed commit runs once after the forced confirmation with no pricing or key-limit pre-read and no local host USD ceiling;
-a host-signed grant path stays strictly USD-bounded. Even under the default `access: "all"`, every spend commit asks
-first; `read-only` turns them off. See [spending](guides/spending.md).
+input-character bound. Direct paid MCP tools follow the access table: allow-by-default under `all`, ask under
+`ask-changes` and denied under `read-only`. On stock OpenCode 2.6.7, every typed commit runs once under its plan binding
+with no pricing or key-limit pre-read and no local host USD ceiling; a host-signed grant path stays strictly USD-bounded.
+Under `ask-changes` every spend commit asks first; under `all` it is allowed by default and `read-only` denies it. See
+[spending](guides/spending.md).

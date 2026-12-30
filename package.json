@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/openrouter-plugin",
-  "version": "0.0.10",
+  "version": "0.0.11",
   "private": true,
   "description": "OpenRouter's hosted MCP tools for an OpenCode agent: models, pricing, credit, generations, media and feedback",
   "license": "MIT",
@@ -349,80 +349,70 @@
         "accounts": "optional",
         "operations": [
           "install-ori-harness"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:spawn-ori-eval": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "spawn-ori-eval"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:generate-image": {
         "class": "write",
         "accounts": "optional",
         "operations": [
           "generate-image"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:generate-speech": {
         "class": "write",
         "accounts": "optional",
         "operations": [
           "generate-speech"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:generate-video": {
         "class": "write",
         "accounts": "optional",
         "operations": [
           "generate-video"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:transcribe-audio": {
         "class": "write",
         "accounts": "optional",
         "operations": [
           "transcribe-audio"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:send-batch": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "send-batch"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:send-decision": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "send-decision"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:send-message": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "send-message"
-        ],
-        "effect": "ask"
+        ]
       },
       "mcp:send-feedback": {
         "class": "send",
         "accounts": "optional",
         "operations": [
           "send-feedback"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_image": {
         "class": "read",
@@ -435,8 +425,7 @@
         "commits": "plan_image",
         "operations": [
           "generate-image"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_speech": {
         "class": "read",
@@ -449,8 +438,7 @@
         "commits": "plan_speech",
         "operations": [
           "generate-speech"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_video": {
         "class": "read",
@@ -463,8 +451,7 @@
         "commits": "plan_video",
         "operations": [
           "generate-video"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_transcription": {
         "class": "read",
@@ -477,8 +464,7 @@
         "commits": "plan_transcription",
         "operations": [
           "transcribe-audio"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_message": {
         "class": "read",
@@ -491,8 +477,7 @@
         "commits": "plan_message",
         "operations": [
           "send-message"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_batch": {
         "class": "read",
@@ -505,8 +490,7 @@
         "commits": "plan_batch",
         "operations": [
           "send-batch"
-        ],
-        "effect": "ask"
+        ]
       },
       "plan_decision": {
         "class": "read",
@@ -519,14 +503,48 @@
         "commits": "plan_decision",
         "operations": [
           "send-decision"
-        ],
-        "effect": "ask"
+        ]
       },
       "credits": {
         "class": "read",
         "accounts": "optional",
         "operations": [
           "get-credits"
+        ]
+      },
+      "models": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "list-models"
+        ]
+      },
+      "providers": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "list-providers"
+        ]
+      },
+      "keys": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "get-current-key"
+        ]
+      },
+      "presets": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "list-presets"
+        ]
+      },
+      "batches": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "list-batches"
         ]
       }
     },
@@ -548,6 +566,116 @@
         },
         "operations": [
           "get-credits"
+        ],
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536,
+        "category": "work",
+        "private": true
+      },
+      {
+        "id": "openrouter.models",
+        "kind": "snapshot",
+        "output": "table",
+        "method": "models",
+        "input": {
+          "source": "models"
+        },
+        "service": {
+          "id": "openrouter.models",
+          "label": "OpenRouter models"
+        },
+        "operations": [
+          "list-models"
+        ],
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536,
+        "category": "code",
+        "private": false
+      },
+      {
+        "id": "openrouter.providers",
+        "kind": "snapshot",
+        "output": "table",
+        "method": "providers",
+        "input": {
+          "source": "providers"
+        },
+        "service": {
+          "id": "openrouter.providers",
+          "label": "OpenRouter providers"
+        },
+        "operations": [
+          "list-providers"
+        ],
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536,
+        "category": "code",
+        "private": false
+      },
+      {
+        "id": "openrouter.keys",
+        "kind": "snapshot",
+        "output": "table",
+        "method": "keys",
+        "input": {
+          "source": "keys"
+        },
+        "service": {
+          "id": "openrouter.keys",
+          "label": "OpenRouter API key"
+        },
+        "operations": [
+          "get-current-key"
+        ],
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536,
+        "category": "work",
+        "private": true
+      },
+      {
+        "id": "openrouter.presets",
+        "kind": "snapshot",
+        "output": "list",
+        "method": "presets",
+        "input": {
+          "source": "presets"
+        },
+        "service": {
+          "id": "openrouter.presets",
+          "label": "OpenRouter presets"
+        },
+        "operations": [
+          "list-presets"
+        ],
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536,
+        "category": "work",
+        "private": true
+      },
+      {
+        "id": "openrouter.batches",
+        "kind": "snapshot",
+        "output": "table",
+        "method": "batches",
+        "input": {
+          "source": "batches"
+        },
+        "service": {
+          "id": "openrouter.batches",
+          "label": "OpenRouter batches"
+        },
+        "operations": [
+          "list-batches"
         ],
         "cost": {
           "class": "free"
@@ -2173,7 +2301,7 @@
     "@opencode/plugin": "2.6.7",
     "@opencode/sdk": "2.6.7",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"

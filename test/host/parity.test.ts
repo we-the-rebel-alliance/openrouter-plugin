@@ -23,6 +23,7 @@ interface StatusAnswer {
 }
 
 interface ProbeAnswer {
+  readonly source: string
   readonly account: string
   readonly owner: { readonly id: string; readonly label: string; readonly verified: boolean }
   readonly trust: string
@@ -52,6 +53,7 @@ test("status, probe and both per-alias server entries answer on the real 2.6.7 h
       host.tools.map((tool) => tool.permission).sort(),
       [
         "openrouter.accounts_list",
+        "openrouter.batches",
         "openrouter.commit_batch",
         "openrouter.commit_decision",
         "openrouter.commit_image",
@@ -60,6 +62,8 @@ test("status, probe and both per-alias server entries answer on the real 2.6.7 h
         "openrouter.commit_transcription",
         "openrouter.commit_video",
         "openrouter.credits",
+        "openrouter.keys",
+        "openrouter.models",
         "openrouter.plan_batch",
         "openrouter.plan_decision",
         "openrouter.plan_image",
@@ -67,7 +71,9 @@ test("status, probe and both per-alias server entries answer on the real 2.6.7 h
         "openrouter.plan_speech",
         "openrouter.plan_transcription",
         "openrouter.plan_video",
+        "openrouter.presets",
         "openrouter.probe",
+        "openrouter.providers",
         "openrouter.status",
       ],
     )
@@ -87,6 +93,7 @@ test("status, probe and both per-alias server entries answer on the real 2.6.7 h
     assert.equal(probe.ok, true)
     if (!probe.ok) return
     assert.deepEqual(probe.output as ProbeAnswer, {
+      source: "credits",
       account: "work",
       owner: { id: "mcp:openrouter-work", label: "OpenRouter (work)", verified: false },
       trust: "untrusted",

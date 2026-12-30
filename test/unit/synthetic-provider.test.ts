@@ -8,7 +8,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
-import { acceptAnswer, read, type ReadHost } from "@we-the-rebel-alliance/plugin-contract/read"
+import { acceptAnswer, probe, read, type ReadHost } from "@we-the-rebel-alliance/plugin-contract/read"
 import { DECLINED_NEXT_STEP } from "@we-the-rebel-alliance/plugin-contract/register"
 import { manifest } from "../../src/manifest.ts"
 import { createProvider } from "../../src/provider/tools.ts"
@@ -217,6 +217,50 @@ test("credits are read per private account, with no undeclared filter and no cre
   })
   assert.equal(accepted.ok, false)
   if (!accepted.ok) assert.equal(accepted.failure.code, "ACCOUNT_MISMATCH")
+})
+
+test("the public models snapshot reads through the real register", async () => {
+  const runtime = runtimeFor()
+  runtime.fake.answers.set("list-models", { output: { data: fixture.models } })
+  const { plugin, host } = await readHost(runtime)
+  try {
+    const source = manifest.sources.find((entry) => entry.id === "openrouter.models")
+    assert.ok(source !== undefined)
+    const grant = { consumer: "consumer:synthetic", source: source.id, account: "work", manifestHash: plugin.installed.hash }
+    const outcome = await read(host, {
+      installed: plugin.installed,
+      source: source.id,
+      grant,
+      consumer: grant.consumer,
+      policy: { grantId: "grn_test" },
+      context: { now: READ_NOW, timeZone: "UTC" },
+    })
+    assert.equal(outcome.ok, true, JSON.stringify(outcome))
+    if (!outcome.ok || outcome.kind !== "snapshot") return
+    const data = outcome.snapshot.data as { readonly rows: readonly unknown[] }
+    assert.equal(data.rows.length, fixture.models.length)
+    assert.equal(outcome.snapshot.trust, "untrusted")
+    assert.deepEqual(runtime.fake.calls.map((call) => [call.account, call.tool]), [["work", "list-models"]])
+  } finally {
+    await plugin.dispose()
+  }
+})
+
+test("every source probe names its source through the real register", async () => {
+  const runtime = runtimeFor()
+  const { plugin, host } = await readHost(runtime)
+  try {
+    for (const source of manifest.sources) {
+      const outcome = await probe(host, { installed: plugin.installed, source: source.id, account: "work" })
+      assert.equal(outcome.ok, true, `${source.id}: ${JSON.stringify(outcome)}`)
+      if (!outcome.ok) continue
+      assert.equal(outcome.answer.source, source.input?.source, source.id)
+      assert.equal(outcome.answer.owner.id, "mcp:openrouter-work", source.id)
+      assert.equal(outcome.answer.trust, "untrusted", source.id)
+    }
+  } finally {
+    await plugin.dispose()
+  }
 })
 
 test("an alias that needs sign-in recovers when reconnected, without changing another", async () => {

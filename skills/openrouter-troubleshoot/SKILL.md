@@ -37,11 +37,11 @@ spending test or account administration.
 ## Retry rules
 
 Retry a read only when the failure looks temporary, with a bounded wait. Stop on an authorisation or budget failure.
-Paid direct MCP tools ask every time through the raw-write permission hook (the typed actions show more before the
-person decides); paid work is
-declared only through typed `plan_*` and `commit_*` actions, with a hard request bound, the contract's unknown-price
-`cost` shape and a fresh forced confirmation with required metadata and no saved answer. A commit runs OpenRouter's
-tool once through its fresh inner call id; there is no local host USD ceiling. Never repeat a spending or feedback call
+Paid direct MCP tools follow the access table: allow-by-default under `all`, ask under `ask-changes`, denied under
+`read-only`; paid work is declared only through typed `plan_*` and `commit_*` actions, with a hard request bound and the
+contract's unknown-price `cost` shape. Under `ask-changes` each commit asks freshly with required metadata and no saved
+answer; under `all` it is allowed by default and under `read-only` denied. A commit runs OpenRouter's tool once through
+its fresh inner call id; there is no local host USD ceiling. Never repeat a spending or feedback call
 after an unclear outcome: read `get-generation`, `get-batch` or `get-video` to see what actually ran, then
 reconcile with `get-current-key` or `get-credits`. A paid refusal proven before dispatch says nothing was dispatched and no
 charge occurred; an ambiguous paid outage says the outcome is uncertain and may

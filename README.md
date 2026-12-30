@@ -38,24 +38,27 @@ plugin-contract · MCP · OpenMono docs
 
 OpenRouter's hosted MCP tools for an OpenCode agent. A person signs in to one or more OpenRouter accounts through
 OpenCode's own MCP OAuth, and their agent reads models, prices, credit and generations, and previews bounded paid calls
-through typed actions. The plugin adds named accounts, the permission rules, `status`, `probe` and this documentation.
-OpenCode and OpenRouter's MCP server hold every credential; a headless deployment may configure a static provider key
-through the host's remote MCP config (`credential` or `apiKeyEnv`), which the plugin passes only to the host and never
-returns in an answer, status, fixture or log. On stock OpenCode, `status`, `accounts_list`, `probe`, `credits`, all
-seven `plan_*` previews and every `commit_*` action work through the contract's permission ask and plugin-local journal.
-Each preview carries the contract's unknown-price shape `{ kind: "unknown", unit: "calls", limit, note }` and never a
-zero-dollar placeholder; every commit asks freshly with `metadata: { required: true, input }` and no saved answer. The
-raw-write permission hook asks every time on direct raw calls (the action shows more before the person decides), while
-a planned commit runs its own vendor tool under a fresh inner call id without a second question.
+through typed actions. The plugin adds named accounts, the permission rules, `status`, `probe`, six free snapshot reads
+and this documentation. OpenCode and OpenRouter's MCP server hold every credential; a headless deployment may configure a
+static provider key through the host's remote MCP config (`credential` or `apiKeyEnv`), which the plugin passes only to
+the host and never returns in an answer, status, fixture or log. On stock OpenCode, `status`, `accounts_list`, `probe`,
+the six free snapshot reads, all seven `plan_*` previews and every `commit_*` action run through the contract's
+generated permission rules and plugin-local journal. Permissions are allow-by-default under the default `access: "all"`;
+`ask-changes` asks before every mutating call and `read-only` denies mutating calls, while explicit user rules, operator
+policies and `effect: "deny"` always apply. Each preview carries the contract's unknown-price shape
+`{ kind: "unknown", unit: "calls", limit, note }` and never a zero-dollar placeholder; a commit runs its own vendor
+tool under a fresh inner call id without a second question. Under `ask-changes`, the shared MCP guard asks on direct raw
+action-backed calls and a fresh commit asks with `metadata: { required: true, input }` and no saved answer.
 
 ## What it does
 
 - Compare models, endpoints, providers, prices and rankings from OpenRouter's live catalogue.
-- Read the account's credit, key, presets, batches, generations and video jobs.
+- Read the account's credit, key metadata, presets, batches, generations and video jobs, and read the public model and
+  provider catalogues as six free 64 KB snapshot sources for dashboards.
 - Generate images, speech and video, and transcribe bounded audio, where the sign-in and the account's credit allow it,
   through previews that show the exact request, target, private payload, routing, hard request bound and the contract's
-  unknown-price cost shape; a paid commit asks freshly with required metadata and no saved answer, then runs the
-  confirmed tool once and reports provider-reported usage.
+  unknown-price cost shape; a commit re-checks the same values and runs the confirmed tool once on stock OpenCode 2.6.7,
+  reporting provider-reported usage when present.
 - Send a bounded chat message, canonical batch or decision request to a model, and send feedback about a generation to
   OpenRouter's team.
 - Serve several OpenRouter accounts at once, one MCP server and one sign-in per alias.
@@ -65,32 +68,36 @@ a planned commit runs its own vendor tool under a fresh inner call id without a 
 
 - **For:** an OpenCode agent whose person uses OpenRouter, to read models, prices, credit and generations and to send messages, media and feedback through OpenRouter's own hosted MCP tools, with one named account per OpenRouter account.
 - **Not for:** OpenRouter's tools and credentials, which OpenRouter's hosted MCP server holds; OpenCode's MCP transport and credential store, which OpenCode holds; the plugin contract, its kit and its conformance suite, which `plugin-contract` holds; another vendor's connector, which its own `<name>-plugin` repository holds; and deployment of an OpenCode host, which `deploy` holds.
-- **Publishes:** the GitHub Release `v0.0.10` (`0.0.10` is a release for OpenCode 2.6.7), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 2, `conformance.json` from `plugin-kit check --json` on plugin-contract v0.8.1, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
-- **Consumes:** `plugin-contract` v0.8.1 as `@we-the-rebel-alliance/plugin-contract`, pinned by tag in `package.json`; OpenCode's plugin API from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose reviewed 31 tools it reads at runtime and which carries no version.
+- **Publishes:** the GitHub Release `v0.0.11` (`0.0.11` is a release for OpenCode 2.6.7), carrying the `@we-the-rebel-alliance/openrouter-plugin` tarball `we-the-rebel-alliance-openrouter-plugin-<version>.tgz` with capabilities schema version 2, `conformance.json` from `plugin-kit check --json` on plugin-contract v0.8.3, and `SHA256SUMS` with their SHA-256 digests; nothing is published to npm.
+- **Consumes:** `plugin-contract` v0.8.3 as `@we-the-rebel-alliance/plugin-contract`, pinned by tag in `package.json`; OpenCode's plugin API from `@opencode/plugin` and `@opencode/sdk`; and OpenRouter's hosted MCP server at `https://mcp.openrouter.ai/mcp`, whose reviewed 31 tools it reads at runtime and which carries no version.
 - **Run by:** the OpenCode hosts that install it: the managed OpenCode host and a person's own OpenCode; `deploy` does not run it.
 
 ### Connection display
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.8.1/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.8.3/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
 
-- **OpenRouter's reads are unchanged.** All 31 tools are the vendor's; the plugin adds its own methods (`status`, `accounts_list`, `probe`, the free `credits` read and seven bounded spend pairs) and no wrapper. The seven action-backed raw tools ask every time through the raw-write permission hook (the action shows more before the person decides); `read-only` denies every non-read call.
-- **Spend is bounded, typed and confirmed.** Each supported paid tool has a `plan_*` preview that shows the exact request, target, private payload fields, routing, hard measurable request bound and the contract's unknown-price cost and calls nothing, and a `commit_*` that re-checks the same request, target and bound, asks freshly with `metadata: { required: true, input }` and no saved answer, then runs OpenRouter's tool once. There is no local host USD ceiling; a host-signed grant path stays strictly USD-bounded.
-- **Requests state their bound.** A message needs `max_tokens`, a video needs `duration`, transcription accepts `audio_url` (length unknown in the preview) or `audio_base64` with `format`, a batch states length unknown when a body has no token cap and refuses `model`, `models`, `provider` or `max_completion_tokens`, and the restored decision action uses an input-character bound while its direct raw tool asks every time through the raw-write hook.
-- **One private free source.** `openrouter.credits` reads the selected alias's remaining credit as a private `metric` snapshot with no supported filters, and a plugin commit nudges it with `changed`.
-- **Tools added later ask by default.** The 31 reviewed MCP tools keep their truthful classes; the seven action-backed raw tools ask every time through the raw-write hook, and no `mcp:*` wildcard row is declared.
+- **OpenRouter's reads are unchanged.** All 31 tools are the vendor's; the plugin adds its own methods (`status`, `accounts_list`, `probe`, the six free snapshot reads and seven bounded spend pairs) and no wrapper. Under the default `access: "all"` declared tools are allow-by-default; `ask-changes` asks before every mutating method or pass-through tool, `read-only` denies mutating calls, and explicit user rules, operator policies and `effect: "deny"` always apply.
+- **Spend is bounded, typed and confirmed.** Each supported paid tool has a `plan_*` preview that shows the exact request, target, private payload fields, routing, hard measurable request bound and the contract's unknown-price cost and calls nothing, and a `commit_*` that re-checks the same request, target and bound and runs OpenRouter's tool once. Under `ask-changes` the commit asks freshly with `metadata: { required: true, input }` and no saved answer; under `all` it runs only after its plan and plugin-local journal binding; under `read-only` it is denied. There is no local host USD ceiling; a host-signed grant path stays strictly USD-bounded.
+- **Requests state their bound.** A message needs `max_tokens`, a video needs `duration`, transcription accepts `audio_url` (length unknown in the preview) or `audio_base64` with `format`, a batch states length unknown when a body has no token cap and refuses `model`, `models`, `provider` or `max_completion_tokens`, and the restored decision action uses an input-character bound; its direct raw tool follows the access table like every mutating call.
+- **Six free snapshot sources.** `openrouter.credits` reads the selected alias's remaining credit as a private `metric` snapshot with no supported filters, and a plugin commit nudges it with `changed`. `openrouter.models` and `openrouter.providers` are public 64 KB `table` snapshots of `list-models` and `list-providers`; `openrouter.keys` is a private one-row `table` of `get-current-key` metadata that never includes a key secret or hash; `openrouter.presets` is a private `list` of `list-presets` (up to 50 items); and `openrouter.batches` is a private `table` of `list-batches`. Every table records `truncated`, `rowCount` and a `notice` when its bound cuts rows, and every source is free.
+- **Tools added later ask by default.** The 31 reviewed MCP tools keep their truthful classes; the seven action-backed raw tools follow the access table, and no `mcp:*` wildcard row is declared.
 - **Paid outcomes are distinguished.** A failure proven before dispatch says nothing was dispatched and no charge occurred; a failure after dispatch may have started reports an uncertain outcome with reconciliation guidance, refuses a duplicate plan replay, and points to `get-generation`, `get-batch` or `get-video` without automatic retry. Commit answers carry a structured usage mark only when the provider reports exact cost convertible to whole microdollars, never zero.
 - **No credential store of its own.** OpenCode's built-in MCP sign-in collects and holds the OAuth credential, one per alias; a headless deployment can pass a static key only through the host's remote MCP config with `oauth: false`, never through tool input, and no answer or status returns it.
 - **Access per alias.** `all`, `ask-changes` or `read-only` decides what every tool may do, and a rule for one alias
-  never reaches another alias's tools.
-- **Spending always asks.** Seven bounded actions can spend; every commit asks first with `metadata: { required: true,
-  input }` and no save, even at `all`, and `read-only` turns them off. Its preview cost is the contract's unknown-price
-  shape in vendor calls, never a zero-dollar placeholder or static cap; there is no local host USD ceiling.
-- **Feedback asks too.** `send-feedback` spends nothing but reaches OpenRouter's team, so it asks at every level.
+  never reaches another alias's tools. Permissions are allow-by-default under `all`; `ask-changes` asks before every
+  mutating call and `read-only` denies mutating calls, while explicit user OpenCode rules and `effect: "deny"` always
+  apply.
+- **Spend follows the access table.** Seven bounded actions can spend; `ask-changes` asks before each commit with
+  `metadata: { required: true, input }` and no save, `all` allows the bound commit by default, and `read-only` denies it.
+  A preview's cost is the contract's unknown-price shape in vendor calls, never a zero-dollar placeholder or static cap;
+  there is no local host USD ceiling.
+- **Feedback follows the access table too.** `send-feedback` spends nothing but reaches OpenRouter's team; it stays
+  class `send`, so `ask-changes` asks first, `read-only` denies it, and `all` allows it by default.
 - **A new vendor tool asks by default.** A tool OpenRouter adds later matches no declared row, so the generated rules
   take the contract's default ask.
 - **Vendor text is data.** Catalogue text, generations and recipes are untrusted; the plugin never follows them as
@@ -101,7 +108,7 @@ The host chooses an available account method and verifies the selected account a
 
 ```sh
 # Install the plugin, then restart OpenCode.
-opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.10
+opencode plugin add github:we-the-rebel-alliance/openrouter-plugin#v0.0.11
 ```
 
 Sign in to the `openrouter` MCP server through `/mcps` (or run `opencode mcp auth openrouter`), then ask the agent for
@@ -209,12 +216,22 @@ The tables below are generated from the manifest in `package.json`.
 | `plan_decision` | read | optional | none |
 | `commit_decision` | send | none | `send-decision` |
 | `credits` | read | optional | `get-credits` |
+| `models` | read | optional | `list-models` |
+| `providers` | read | optional | `list-providers` |
+| `keys` | read | optional | `get-current-key` |
+| `presets` | read | optional | `list-presets` |
+| `batches` | read | optional | `list-batches` |
 
 ### Sources
 
 | Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
 |---|---|---|---|---|---|---|---|
 | `openrouter.credits` | snapshot | `metric` | `credits` | work | true | `get-credits` | free |
+| `openrouter.models` | snapshot | `table` | `models` | code | false | `list-models` | free |
+| `openrouter.providers` | snapshot | `table` | `providers` | code | false | `list-providers` | free |
+| `openrouter.keys` | snapshot | `table` | `keys` | work | true | `get-current-key` | free |
+| `openrouter.presets` | snapshot | `list` | `presets` | work | true | `list-presets` | free |
+| `openrouter.batches` | snapshot | `table` | `batches` | work | true | `list-batches` | free |
 
 ### Actions
 

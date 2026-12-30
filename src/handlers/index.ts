@@ -20,6 +20,7 @@ import { creditsHandler } from "./credits.ts"
 import { mediaHandlers } from "./media.ts"
 import { probeHandler } from "./probe.ts"
 import { sendHandlers } from "./send.ts"
+import { sourcesHandlers } from "./sources.ts"
 import { statusHandler } from "./status.ts"
 
 /** The plugin state the handlers may read, built once in `setup`. */
@@ -52,5 +53,6 @@ export function handlersFor(runtime: HandlerRuntime): HandlerTable {
     ...mediaHandlers(runtime),
     ...sendHandlers(runtime),
     credits: creditsHandler({ runtime, now: () => Date.now() }),
+    ...sourcesHandlers({ runtime, now: () => Date.now() }),
   }
 }

@@ -37,8 +37,9 @@ redirect and metadata settings only, not credentials.
 
 ## Picking an account
 
-`probe`, `credits` and every `plan_*` method take an optional `account`; `status`, `accounts_list` and every `commit_*`
-take none, and OpenRouter's pass-through tools never take one: the alias is a separate MCP server, so `default` is
+`probe`, every snapshot read (`credits`, `models`, `providers`, `keys`, `presets`, `batches`) and every `plan_*` method
+take an optional `account`; `status`, `accounts_list` and every `commit_*` take none, and OpenRouter's pass-through tools
+never take one: the alias is a separate MCP server, so `default` is
 `tools["openrouter"]["<tool>"]` and `work` is `tools["openrouter-work"]["<tool>"]`. A `commit_*` resolves its account from
 the plan its `plan_*` preview answered, so a plan made for `work` is refused by `personal`.
 
@@ -47,15 +48,18 @@ refused with `ACCOUNT_REQUIRED`, whose next step lists the aliases. An alias the
 `ACCOUNT_UNKNOWN`.
 
 Pass-through reads and `send-feedback` keep their own permission action per alias, `<server>_<tool>`: a rule for
-`openrouter-work` never reaches a tool on `openrouter-personal`. Paid direct MCP tools ask every time through the shared
-MCP guard (the typed actions show more before the person decides); `read-only` denies every non-read call.
+`openrouter-work` never reaches a tool on `openrouter-personal`. Permissions are allow-by-default under `all`; under
+`ask-changes` every mutating method and pass-through tool asks first, `read-only` denies mutating calls, and explicit
+user OpenCode rules and `effect: "deny"` always apply.
 
 ## What `probe` answers
 
-`probe({ account })` answers OpenCode's own connection identity for the alias:
+`probe({ account, source? })` answers OpenCode's own connection identity for the alias and names the source, defaulting
+to `credits`:
 
 ```json
 {
+  "source": "credits",
   "account": "work",
   "owner": { "id": "mcp:openrouter-work", "label": "OpenRouter (work)", "verified": false },
   "trust": "untrusted"
@@ -92,8 +96,10 @@ replaced. The plugin-level state is `error` when registering the accounts or rea
 while a server is still connecting; else `needs_sign_in` when an alias does, else `ready`. Any other `error` of an alias
 is reported in its entry alone, with its reason.
 `accounts_list` returns every configured alias with its server, non-secret connection id and label as OpenCode reports
-them, and `active` state without mutating credentials. The `openrouter.credits` snapshot is private to the selected alias
-and has no supported filters or params, so one alias's balance never answers for another.
+them, and `active` state without mutating credentials. The six snapshot sources are read whole for the selected alias and
+have no supported filters or params, so one alias's data never answers for another. `openrouter.credits`, `keys`,
+`presets` and `batches` are private account data; `models` and `providers` are public catalogue tables. `openrouter.keys`
+never carries a key secret or hash.
 
 The production sidecar `presentation.v1.json` carries provider artwork and account copy only. A deployment supplies its
 own host brand at render time; neutral and alternate-brand screen fixtures live in `fixtures/beta/screens.json` and

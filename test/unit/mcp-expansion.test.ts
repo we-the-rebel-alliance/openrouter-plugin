@@ -1,8 +1,9 @@
 /**
  * The reviewed concrete expansion of OpenRouter's hosted MCP tools.
  *
- * The fixture is the reviewed policy expectation; the manifest and the access rules must match it. A concrete read or
- * recipe keeps its reviewed class and effect, and a concrete billing or send keeps its ask.
+ * The fixture is the reviewed policy expectation; the manifest and the access rules must match it. Every concrete row
+ * carries its reviewed class and operation, with no stale `effect: "ask"`: allow-by-default under `all`, `ask-changes`
+ * asking before every mutating tool, and `read-only` denying mutating tools.
  */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -37,35 +38,20 @@ test("the manifest carries exactly the reviewed concrete MCP expansion and no wi
     const row = manifest.methods[`mcp:${expected.tool}`]
     assert.ok(row !== undefined, expected.tool)
     assert.equal(row.class, expected.class, expected.tool)
-    assert.equal(row.effect, expected.effect, expected.tool)
+    assert.equal(row.effect, undefined, expected.tool)
     assert.equal(row.accounts, "optional", expected.tool)
     assert.deepEqual(row.operations, [expected.tool], expected.tool)
   }
   assert.equal(manifest.methods["mcp:*"], undefined)
 })
 
-test("every reviewed concrete tool keeps its class and effect at every access level", () => {
+test("every reviewed concrete tool follows allow-by-default at all, ask-changes and read-only", () => {
   for (const level of ["all", "ask-changes", "read-only"] as const) {
     const rules = rulesFor(manifest, level, ALIASES)
     for (const alias of ALIASES) {
       const server = SERVER(alias)
       for (const expected of fixture.tools) {
-        const row = manifest.methods[`mcp:${expected.tool}`]
-        assert.ok(row !== undefined)
-        const wanted =
-          expected.effect === "deny"
-            ? "deny"
-            : expected.class === "read"
-              ? expected.effect === "ask"
-                ? "ask"
-                : "allow"
-              : level === "all"
-                ? expected.effect === "ask"
-                  ? "ask"
-                  : "allow"
-                : level === "ask-changes"
-                  ? "ask"
-                  : "deny"
+        const wanted = expected.class === "read" ? "allow" : level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny"
         const action = toolAction(server, expected.tool)
         const specificIndex = rules.findIndex((rule) => rule.action === action)
         assert.ok(specificIndex >= 0, `${action} rule missing at ${level}`)

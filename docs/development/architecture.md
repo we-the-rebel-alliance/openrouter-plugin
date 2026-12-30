@@ -8,7 +8,7 @@
 | Manifest | `src/manifest.ts` | reads `package.json` `capabilities` and checks it with the contract's validator |
 | Accounts | `src/accounts.ts` | one OpenRouter MCP server per alias, through the contract's `accounts` module, with OAuth or host-configured static API-key auth |
 | Provider | `src/provider/mcp.ts` | the one MCP URL, the per-alias server config, and the live `ctx.mcp.list()` read |
-| Handlers | `src/handlers/` | one handler per method the plugin owns: `status`, `accounts_list`, `probe`, `credits` and the seven bounded spend pairs |
+| Handlers | `src/handlers/` | one handler per method the plugin owns: `status`, `accounts_list`, `probe`, `credits`, `models`, `providers`, `keys`, `presets`, `batches` and the seven bounded spend pairs |
 | Skills | `src/skills.ts` | parses `skills/<name>/SKILL.md` front matter as YAML; `setup` registers them with `registerSkills` |
 
 The entry is deliberately thin. `register` from the contract wires doors 1 to 3: one agent tool per non-MCP method in the
@@ -59,8 +59,8 @@ the contract's `SCHEMA_VIOLATION`. The skill registration is disposed before the
 
 - `src/provider/answer.ts`, which reads a tool result's JSON from its structured output or its text parts, and
   `src/provider/tools.ts`, which runs OpenRouter's tools through OpenCode's own executor for an alias's server. A
-  commit runs its paid tool under a fresh inner call id, so it asks once in total; no permission, grant or key is
-  synthesized.
+  commit runs its paid tool under a fresh inner call id, so no second prompt is forced; under `ask-changes` the commit
+  itself asks once. No permission, grant or key is synthesized.
 
 There is no network client. The plugin never talks to OpenRouter: the vendor's MCP server owns every call, and the
 plugin only runs the host's own executors and reads OpenCode's local server lists. No pricing or
@@ -69,22 +69,29 @@ key-limit read precedes a paid call, and no local host USD ceiling is configured
 ## Contract-backed decisions
 
 - OpenRouter's 31 reviewed tools stay pass-through `mcp:` methods: the vendor owns them, and each keeps its reviewed
-  class. Reads run, recipes and `send-feedback` ask, and the seven paid direct tools carry `effect: "ask"` and
-  ask every time. No `mcp:*` wildcard row is declared; each
-  concrete row carries its own class and effect.
+  class with no stale `effect: "ask"`. Permissions are allow-by-default under `all`; `ask-changes` asks before every
+  mutating tool and `read-only` denies mutating tools, while explicit user rules and `effect: "deny"` always apply. No
+  `mcp:*` wildcard row is declared; each concrete row carries its own class.
 - A pass-through `mcp:` method has no handler (the contract's `register` refuses one) and takes no `account` input, so it
   cannot itself be a `sources` read or an `actions` preview/commit. The plugin's own methods are the exception: the seven
   bounded spend pairs `plan_<kind>` and `commit_<kind>` are handlers the plugin owns, including `plan_decision` /
   `commit_decision` with an input-character bound. Each preview puts the exact request, target, private payload fields,
   routing, hard measurable request bound and unresolved price status in public output; each commit re-checks those
-  fields, asks once and runs the vendor's tool once. Batch bodies refuse `model`, `models`, `provider` and
-  `max_completion_tokens` and pass other fields through. Commit answers carry a structured usage mark only for exact
-  provider-reported `total_cost`; without it, the answer and its ids are still returned.
-- `openrouter.credits` is the one source: a private, free `work` `metric` snapshot read through `credits`, over the
-  vendor's own `get-credits`, with no supported filters or params. `capabilities.events` is `{ changed: {} }`, and a
-  wrapped commit emits it for that source; a direct pass-through call does not emit it.
+  fields and runs the vendor's tool once, asking freshly under `ask-changes` and denying under `read-only`. Batch bodies
+  refuse `model`, `models`, `provider` and `max_completion_tokens` and pass other fields through. Commit answers carry a
+  structured usage mark only for exact provider-reported `total_cost`; without it, the answer and its ids are still
+  returned.
+- The six snapshot sources are free reads over declared MCP tools, each with no supported filters or params:
+  `openrouter.credits` is a private `metric` over `get-credits`; `openrouter.models` and `openrouter.providers` are
+  public `table` snapshots over `list-models` and `list-providers`; `openrouter.keys` is a private one-row `table` over
+  `get-current-key` that never includes a key secret or hash; `openrouter.presets` is a private `list` over `list-presets`
+  capped at 50 items; and `openrouter.batches` is a private `table` over `list-batches`. Every table is bounded to 64 KB
+  and reports `truncated`, `rowCount` and a `notice` when cut. `capabilities.events` is `{ changed: {} }`, and a wrapped
+  commit emits it for `openrouter.credits`; a direct pass-through call does not emit it. `generations` has no list MCP
+  tool, because `get-generation` requires one id, so no enumerable generations snapshot is declared.
 - `send-feedback` is not an action: it is neither paid nor a change to the person's own account, so it stays a
-  pass-through `send` with `effect: "ask"`.
+  pass-through `send` and follows the access table. No key or preset management MCP tool exists, so no new action wraps
+  account administration.
 
 ## OpenCode APIs
 
@@ -107,7 +114,7 @@ the OAuth; OpenCode keeps the session and credential, and for a headless deploym
 its remote MCP server config. `register` keeps each preview and its result in a local file,
 `opencode/plugin-data/openrouter/execution.sqlite` under `$XDG_DATA_HOME` (or `~/.local/share`), readable only by that
 person's account; it holds the whole preview, with message text and names and whatever the question shortens, and no
-sign-in token or key. A plan can be committed for 15 minutes, including after a restart, and the commit asks as always.
+sign-in token or key. A plan can be committed for 15 minutes, including after a restart, and the commit follows the access rules and explicit user rules.
 A preview's content is deleted when its commit ends, or at the next preview or start after its 15 minutes if nobody
 commits it; its ids and times and the answer of a successful commit stay for at least seven days, and a commit with an
 unknown outcome stays on record without the content, so nothing is sent twice. Provider failures carry a dispatch state:

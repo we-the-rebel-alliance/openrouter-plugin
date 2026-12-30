@@ -1,17 +1,16 @@
 # Spending
 
 Seven vendor tools bill the account's OpenRouter credit: `send-message`, `send-batch`, `send-decision`,
-`transcribe-audio`, `generate-image`, `generate-speech` and `generate-video`. Their direct MCP rows carry `effect: "ask"`
-and ask every time through the shared MCP guard (the typed actions show more before the person decides); `read-only`
-denies every non-read call. Paid work is declared through the typed preview-then-commit actions.
+`transcribe-audio`, `generate-image`, `generate-speech` and `generate-video`. Their direct MCP rows follow the access
+table: allow-by-default under `all`, ask under `ask-changes`, denied under `read-only`. Paid work is declared through the
+typed preview-then-commit actions.
 
-On stock OpenCode 2.6.7, every paid commit runs once after the forced confirmation (once in total per commit) with no
-pricing or key-limit pre-read and no local host USD ceiling; a host-signed grant path stays strictly USD-bounded.
+On stock OpenCode 2.6.7, every paid commit runs once under its plan binding (once in total per commit) with no pricing or
+key-limit pre-read and no local host USD ceiling; a host-signed grant path stays strictly USD-bounded.
 
 `send-feedback` sends feedback about a generation to OpenRouter's team and spends nothing. It still reaches another
-party, so its direct MCP row asks like a write: `effect: "ask"` asks at `all` and `ask-changes` and is off under
-`read-only`. The two recipe reads `install-ori-harness` and `spawn-ori-eval` return instructions and run nothing, but
-keep `effect: "ask"` because their names promise installation or spawning.
+party, so it stays class `send`: allowed by default under `all`, asked under `ask-changes`, denied under `read-only`. The
+two recipe reads `install-ori-harness` and `spawn-ori-eval` return instructions and run nothing; both are plain reads.
 
 ## The seven bounded spend actions
 
@@ -21,9 +20,10 @@ then answers the exact vendor request, the target (account, MCP server, endpoint
 payload fields that leave the machine, the routing, the changes, the cost statement, the structured unresolved price
 status and a hard, measurable request bound (or length unknown for `audio_url` transcription and unbounded batches).
 The commit takes only that `planId`, resolves its account from the plan, re-checks the same request, target, bound and
-routing, asks freshly with `metadata: { required: true, input }` and no saved answer, and runs the confirmed vendor tool
-once on stock OpenCode 2.6.7 (no pricing or key-limit pre-read). A plan whose request, target or bound changed is
-refused before dispatch.
+routing, and runs the confirmed vendor tool once on stock OpenCode 2.6.7 (no pricing or key-limit pre-read). Under
+`ask-changes` it asks freshly with `metadata: { required: true, input }` and no saved answer; under `all` it is allowed by
+default under the plan binding; under `read-only` it is denied. A plan whose request, target or bound changed is refused
+before dispatch.
 
 | Action | Preview | Commit | Vendor tool | Hard request bound |
 |---|---|---|---|---|
@@ -41,7 +41,8 @@ A preview makes no provider call and resolves no USD price. Its structured `pric
 `currency: "USD"`, and states no USD price or zero placeholder. The request bound is in images, characters, tokens,
 seconds, bytes or requests, or says that the length is unknown. It is not a dollar estimate, and no rate is hardcoded,
 guessed or invented. The commit reads no price and no key limit first; read `list-model-endpoints` and
-`get-current-key`, both free, to compare prices or check the key's limit before you approve.
+`get-current-key`, both free, or the `openrouter.models` and `openrouter.keys` snapshots, to compare prices or check the
+key's limit before you approve.
 
 ## Refused or unsupported spend
 
@@ -53,9 +54,9 @@ guessed or invented. The commit reads no price and no key limit first; read `lis
   Extra body fields such as `temperature` are passed through; `model`, `models`, `provider` and `max_completion_tokens`
   are refused. When no output-token bound is present (or for embeddings and speech), the preview states length unknown.
 - OpenRouter's decision request (`send-decision`) exposes no output-token field. Its typed action discloses an
-  input-character bound; its direct MCP tool asks every time through the shared MCP guard.
-- Every raw paid MCP tool asks every time through the shared MCP guard (the typed actions show more before the person
-  decides); `read-only` denies every non-read call. On stock OpenCode 2.6.7, a typed commit runs once after confirmation.
+  input-character bound; its direct MCP tool follows the access table.
+- Every raw paid MCP tool follows the access table: allow-by-default under `all`, ask under `ask-changes`, denied under
+  `read-only`. On stock OpenCode 2.6.7, a typed commit runs once under its plan binding.
 
 A commit refuses a plan another action answered, a plan made for another alias, or a plan whose request, target,
 payload, routing or bound no longer matches. A declined ask is final: tell the person it was not done and do not try
@@ -78,15 +79,17 @@ and file/image part so the caller can reconcile with `get-generation`, `get-batc
 
 `access` is the ceiling for every alias:
 
-| Level | Reads, previews and credits | Spend commits | Direct paid MCP tools |
+| Level | Reads, previews and snapshot sources | Mutating methods and pass-through tools | Spend commits |
 |---|---|---|---|
-| `all` | run | ask first | denied |
-| `ask-changes` | run | ask first | denied |
-| `read-only` | run | off | denied |
+| `all` | run | run | run |
+| `ask-changes` | run | ask first | ask first |
+| `read-only` | run | denied | denied |
 
-Every `commit_*` carries `effect: "ask"`, so a spend asks even at `all` and is off under `read-only`. The previews run
-at every level, so a person can always see the exact request, bound and unresolved price status before deciding.
-`send-feedback` and the two recipe reads, `install-ori-harness` and `spawn-ori-eval`, also ask at every level.
+Permissions are allow-by-default under `all`; `ask-changes` asks before every mutating method or pass-through tool,
+`read-only` denies mutating calls, and explicit user OpenCode rules, operator policies and `effect: "deny"` always apply.
+The previews and six free snapshot sources run at every level, so a person can always see the exact request, bound and
+unresolved price status before deciding. `send-feedback` is class `send` and follows the same table; the two recipe reads
+`install-ori-harness` and `spawn-ori-eval` are plain reads.
 
 A tool OpenRouter adds later matches no declared row and asks by default until it is reviewed and added to the concrete
 expansion.
@@ -98,6 +101,11 @@ purchased and used totals behind it. It has no supported filters or params, so a
 alias. Its read is `credits`, so a dashboard or an agent reads the balance the same way, and every plugin commit emits
 `changed` for it, so a dashboard refreshes after a wrapped spend. A direct call to a paid MCP tool emits
 no `changed`, so read the balance again after one. The source declares `cost: { class: "free" }` with no price units.
+
+The other free snapshots are `openrouter.models` and `openrouter.providers` (public 64 KB tables, never private),
+`openrouter.keys` (a private one-row table of current-key metadata that never includes a key secret or hash),
+`openrouter.presets` (a private list of up to 50 saved presets) and `openrouter.batches` (a private table). Each reads
+one free declared MCP tool and has no supported filters or params.
 
 ## The provider-side control
 

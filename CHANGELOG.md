@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.0.11] - 2026-12-30
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.3` (`cccf84a31421717b335bde9f7d06bf86e5a863ec`)
+  and rebuilds `dist/index.js`.
+- **Allow-by-default permissions:** under `options.access: "all"` every non-denied method and pass-through tool runs
+  without a forced prompt; `ask-changes` asks before every mutating method and pass-through tool, `read-only` denies
+  mutating calls, and explicit user OpenCode rules, operator policies and `effect: "deny"` always apply. Removed the
+  stale `effect: "ask"` declarations and the old forced-ask assumptions from the manifest, tests, fixtures, docs and
+  skills.
+- **Sources audit and additions:** audited all 31 declared OpenRouter MCP tools. Added five free 64 KB snapshot sources
+  beside `openrouter.credits`: `openrouter.models` (`models` / `list-models`, public `table`),
+  `openrouter.providers` (`providers` / `list-providers`, public `table`), `openrouter.keys` (`keys` /
+  `get-current-key`, private one-row `table` of non-secret metadata, never a key secret or hash),
+  `openrouter.presets` (`presets` / `list-presets`, private `list` capped at 50) and `openrouter.batches` (`batches` /
+  `list-batches`, private `table`). Tables report `truncated`, `rowCount` and a `notice` when the 64 KB bound cuts rows.
+  `probe` now accepts the optional source name and names it in its answer. No enumerable generations source was added
+  because `get-generation` requires one id and no list tool exists; no key or preset management MCP tool exists, so no
+  new preview-then-commit action was added beyond the seven paid actions.
+- **Fixture, docs and tests:** records every snapshot and probe in `fixtures/conformance.json`, adds
+  `test/unit/sources.test.ts`, refreshes the conformance, host, policy and repository-style tests, and updates the docs,
+  README and all four skills for the new sources and permission model.
+
 ## 0.0.10 (2026-12-28)
 
 - **OAuth redirects:** accepts camelCase `redirectUri`, `callbackPort` and `authServerMetadataUrl` in `options.oauth` and `options.accounts.<alias>.oauth` alongside legacy snake_case keys (refusing conflicting pairs with `OPTIONS_INVALID`).

@@ -106,14 +106,19 @@ test("two aliases resolve to the two MCP servers OpenCode signs in to", () => {
   assert.equal(accountName(manifest.plugin.name, "personal"), "openrouter-personal")
 })
 
-test("the methods table is the plugin's own four reads, seven spend pairs and 31 reviewed MCP tools", () => {
+test("the methods table is the plugin's own nine reads, seven spend pairs and 31 reviewed MCP tools", () => {
   assert.equal(MCP_ROWS.length, 31)
-  assert.equal(Object.keys(manifest.methods).length, 49)
+  assert.equal(Object.keys(manifest.methods).length, 54)
   assert.deepEqual([...MCP_ROWS].map((method) => method.slice("mcp:".length)).sort(), [...READS, ...RECIPES, ...WRITES, ...SENDS].sort())
   assert.deepEqual(manifest.methods.status, { class: "read", accounts: "none" })
   assert.deepEqual(manifest.methods.accounts_list, { class: "read", accounts: "none" })
   assert.deepEqual(manifest.methods.probe, { class: "read", accounts: "optional" })
   assert.deepEqual(manifest.methods.credits, { class: "read", accounts: "optional", operations: ["get-credits"] })
+  assert.deepEqual(manifest.methods.models, { class: "read", accounts: "optional", operations: ["list-models"] })
+  assert.deepEqual(manifest.methods.providers, { class: "read", accounts: "optional", operations: ["list-providers"] })
+  assert.deepEqual(manifest.methods.keys, { class: "read", accounts: "optional", operations: ["get-current-key"] })
+  assert.deepEqual(manifest.methods.presets, { class: "read", accounts: "optional", operations: ["list-presets"] })
+  assert.deepEqual(manifest.methods.batches, { class: "read", accounts: "optional", operations: ["list-batches"] })
   assert.equal(manifest.methods["mcp:*"], undefined)
 })
 
@@ -130,50 +135,82 @@ test("every reviewed MCP row names its own tool and takes an account, and none i
   }
 })
 
-test("every read is class read, recipes and feedback ask, and paid direct MCP tools are refused", () => {
+test("every review keeps its class, and no method carries a stale effect ask", () => {
   for (const tool of READS) assert.equal(manifest.methods[`mcp:${tool}`]?.class, "read", tool)
   for (const tool of RECIPES) {
     assert.equal(manifest.methods[`mcp:${tool}`]?.class, "read", tool)
-    assert.equal(manifest.methods[`mcp:${tool}`]?.effect, "ask", tool)
+    assert.equal(manifest.methods[`mcp:${tool}`]?.effect, undefined, tool)
   }
   for (const tool of WRITES) {
     assert.equal(manifest.methods[`mcp:${tool}`]?.class, "write", tool)
-    assert.equal(manifest.methods[`mcp:${tool}`]?.effect, "ask", tool)
+    assert.equal(manifest.methods[`mcp:${tool}`]?.effect, undefined, tool)
   }
   for (const tool of SENDS) {
     assert.equal(manifest.methods[`mcp:${tool}`]?.class, "send", tool)
-    assert.equal(manifest.methods[`mcp:${tool}`]?.effect, "ask", tool)
+    assert.equal(manifest.methods[`mcp:${tool}`]?.effect, undefined, tool)
   }
+  assert.equal(Object.entries(manifest.methods).some(([, item]) => item.effect === "ask"), false)
   assert.equal(manifest.methods["mcp:*"], undefined)
 })
 
-test("no billing tool is class read, and every direct billing MCP call asks in the manifest and through the shared guard", () => {
+test("no billing tool is class read, and every direct billing MCP call keeps its mutating class without stale effect ask", () => {
   for (const tool of BILLING) {
     const item = manifest.methods[`mcp:${tool}`]
     assert.ok(item !== undefined, tool)
     assert.notEqual(item.class, "read", tool)
-    assert.equal(item.effect, "ask", tool)
+    assert.equal(item.effect, undefined, tool)
   }
   assert.equal(manifest.methods.plan_decision?.plans, true)
   assert.equal(manifest.methods.commit_decision?.commits, "plan_decision")
-  assert.equal(manifest.methods.commit_decision?.effect, "ask")
+  assert.equal(manifest.methods.commit_decision?.effect, undefined)
 })
 
 test("the manifest declares no catch-all MCP wildcard row", () => {
   assert.equal(manifest.methods["mcp:*"], undefined)
 })
 
-test("the plugin declares one private free credits snapshot, seven bounded spend actions and one bus event", () => {
-  assert.deepEqual(manifest.sources.map((source) => source.id), ["openrouter.credits"])
-  const source = manifest.sources[0]
-  assert.ok(source !== undefined)
-  assert.equal(source.category, "work")
-  assert.equal(source.private, true)
-  assert.deepEqual(source.operations, ["get-credits"])
-  assert.equal(source.cost.class, "free")
-  assert.equal(source.maxBytes, 65536)
-  assert.equal(source.scope, undefined)
-  assert.equal(source.params, undefined)
+test("the plugin declares six free snapshots, seven bounded spend actions and one bus event", () => {
+  assert.deepEqual(manifest.sources.map((source) => source.id), [
+    "openrouter.credits",
+    "openrouter.models",
+    "openrouter.providers",
+    "openrouter.keys",
+    "openrouter.presets",
+    "openrouter.batches",
+  ])
+  const [credits, models, providers, keys, presets, batches] = manifest.sources
+  assert.ok(credits !== undefined && models !== undefined && providers !== undefined && keys !== undefined && presets !== undefined && batches !== undefined)
+  assert.equal(credits.category, "work")
+  assert.equal(credits.private, true)
+  assert.deepEqual(credits.operations, ["get-credits"])
+  assert.equal(credits.cost.class, "free")
+  assert.equal(credits.maxBytes, 65536)
+  assert.equal(credits.scope, undefined)
+  assert.equal(credits.params, undefined)
+  assert.deepEqual(
+    { id: models.id, kind: models.kind, output: models.output, method: models.method, input: models.input, category: models.category, private: models.private, operations: models.operations, cost: models.cost, maxBytes: models.maxBytes },
+    { id: "openrouter.models", kind: "snapshot", output: "table", method: "models", input: { source: "models" }, category: "code", private: false, operations: ["list-models"], cost: { class: "free" }, maxBytes: 65536 },
+  )
+  assert.deepEqual(
+    { id: providers.id, kind: providers.kind, output: providers.output, method: providers.method, input: providers.input, category: providers.category, private: providers.private, operations: providers.operations, cost: providers.cost, maxBytes: providers.maxBytes },
+    { id: "openrouter.providers", kind: "snapshot", output: "table", method: "providers", input: { source: "providers" }, category: "code", private: false, operations: ["list-providers"], cost: { class: "free" }, maxBytes: 65536 },
+  )
+  assert.deepEqual(
+    { id: keys.id, kind: keys.kind, output: keys.output, method: keys.method, input: keys.input, category: keys.category, private: keys.private, operations: keys.operations, cost: keys.cost, maxBytes: keys.maxBytes },
+    { id: "openrouter.keys", kind: "snapshot", output: "table", method: "keys", input: { source: "keys" }, category: "work", private: true, operations: ["get-current-key"], cost: { class: "free" }, maxBytes: 65536 },
+  )
+  assert.deepEqual(
+    { id: presets.id, kind: presets.kind, output: presets.output, method: presets.method, input: presets.input, category: presets.category, private: presets.private, operations: presets.operations, cost: presets.cost, maxBytes: presets.maxBytes },
+    { id: "openrouter.presets", kind: "snapshot", output: "list", method: "presets", input: { source: "presets" }, category: "work", private: true, operations: ["list-presets"], cost: { class: "free" }, maxBytes: 65536 },
+  )
+  assert.deepEqual(
+    { id: batches.id, kind: batches.kind, output: batches.output, method: batches.method, input: batches.input, category: batches.category, private: batches.private, operations: batches.operations, cost: batches.cost, maxBytes: batches.maxBytes },
+    { id: "openrouter.batches", kind: "snapshot", output: "table", method: "batches", input: { source: "batches" }, category: "work", private: true, operations: ["list-batches"], cost: { class: "free" }, maxBytes: 65536 },
+  )
+  for (const source of manifest.sources) {
+    assert.equal(source.scope, undefined)
+    assert.equal(source.params, undefined)
+  }
   assert.equal(manifest.actions.length, 7)
   assert.deepEqual(manifest.events, { changed: {} })
 })

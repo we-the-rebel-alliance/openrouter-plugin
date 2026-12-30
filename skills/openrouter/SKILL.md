@@ -14,19 +14,24 @@ The alias is a separate OpenRouter MCP server, not an argument to OpenRouter's t
 `openrouter-<alias>` for every other alias, each with its own OpenCode sign-in. Call a tool as
 `tools["openrouter"]["list-models"]` or `tools["openrouter-work"]["list-model-endpoints"]`.
 
-`probe`, every `plan_<kind>` and `credits` name a plugin method that takes an optional `account`; `status`,
-`accounts_list` and every `commit_<kind>` take none. With two aliases and no account the optional-account methods are
-refused with `ACCOUNT_REQUIRED`; an alias the plugin does not serve is `ACCOUNT_UNKNOWN`. Stay on the alias the person
-named: a plan for `work` is refused by `personal` as `PLAN_INVALID`, and a refused or unavailable alias must not be
-replaced with another account.
+`probe`, every snapshot read (`credits`, `models`, `providers`, `keys`, `presets`, `batches`) and every `plan_<kind>`
+name a plugin method that takes an optional `account`; `status`, `accounts_list` and every `commit_<kind>` take none. With
+two aliases and no account the optional-account methods are refused with `ACCOUNT_REQUIRED`; an alias the plugin does not
+serve is `ACCOUNT_UNKNOWN`. Stay on the alias the person named: a plan for `work` is refused by `personal` as
+`PLAN_INVALID`, and a refused or unavailable alias must not be replaced with another account.
 
 The `openrouter.credits` source is a private account snapshot. It has no supported filters or params: a read covers the
 whole source for the selected alias, and each alias has its own balance. Never mix one alias's balance with another's.
+The other five free snapshot sources are `openrouter.models` and `openrouter.providers` (public 64 KB tables of the
+catalogue and provider directory), `openrouter.keys` (a private one-row table of current-key metadata that never includes
+a key secret or hash), `openrouter.presets` (a private list of up to 50 saved presets) and `openrouter.batches` (a private
+table of the alias's batches). Each is read whole for the selected alias and has no supported filters or params.
 
 ## Call a tool
 
 The plugin's own methods are `tools.openrouter.status`, `tools.openrouter.accounts_list`, `tools.openrouter.probe`,
-`tools.openrouter.credits`, the seven `plan_*` previews and the seven `commit_*` commits. OpenRouter's reads are
+`tools.openrouter.credits`, `models`, `providers`, `keys`, `presets`, `batches`, the seven `plan_*` previews and the seven
+`commit_*` commits. OpenRouter's reads are
 pass-through: each alias's MCP server exposes them, so call one as `tools["openrouter"]["list-models"]` for `default`
 (for example `list-models`) or as `tools["openrouter-work"]["list-models"]` for `work`. Read the schema first; the raw
 tool names keep their hyphens. The reviewed concrete tools are the ones these skills name; a tool OpenRouter adds later is refused until it is reviewed, so do not look for another route.
@@ -48,34 +53,38 @@ signs in to; it is OpenCode's own connection identity, not a provider account. A
 
 ## Stay read-only
 
-`access` is `all` (the default), `ask-changes` or `read-only`. Reads and previews run at every level. The seven paid
+`access` is `all` (the default), `ask-changes` or `read-only`. Permissions are allow-by-default under `all`; reads and
+previews run at every level. `ask-changes` asks before every mutating method or pass-through tool, `read-only` denies
+mutating calls, and explicit user OpenCode rules, operator policies and `effect: "deny"` always apply. The seven paid
 direct MCP tools (`send-message`, `send-decision`, `send-batch`, `transcribe-audio`, `generate-image`,
-`generate-speech`, `generate-video`) ask every time through the raw-write permission hook (the typed actions show more
-before the person decides). Route paid work through the typed `plan_*` and `commit_*` actions; every spend commit asks
-freshly with `metadata: { required: true, input }` and no saved answer at `all` and `ask-changes`, and is off under
-`read-only`. The two recipes (`install-ori-harness`, `spawn-ori-eval`) ask at
-every level. `send-feedback` spends nothing but reaches another party, so its direct MCP row asks at every level and no
-agent can send feedback silently. A recommendation never authorises a spending call or feedback. Send inference or
-evaluation requests to openrouter-evaluate and media requests to openrouter-images.
+`generate-speech`, `generate-video`) follow the same access table; prefer the typed actions. Route paid work through the
+typed `plan_*` and `commit_*` actions; under `ask-changes` every spend commit asks freshly with
+`metadata: { required: true, input }` and no saved answer, under `all` it is allowed by default, and under `read-only` it
+is denied. The two recipes (`install-ori-harness`, `spawn-ori-eval`) are plain reads that return instructions and run
+nothing. `send-feedback` spends nothing but reaches another party, so its direct MCP row is class `send` and follows the
+same access table. A recommendation never authorises a spending call or feedback. Send inference or evaluation requests
+to openrouter-evaluate and media requests to openrouter-images.
 
 When a spend is authorised, use the typed pair: call `tools.openrouter.plan_image` or the matching `plan_<kind>` first,
 show its exact request, target, private payload fields, routing, hard, measurable request bound and unknown-price
 `cost` shape `{ kind: "unknown", unit: "calls", limit, note }` to the user, and only then call the matching
 `commit_<kind>` with the planId it answered. A preview touches nothing and states no USD price or zero placeholder, so
-it is always safe to call. The commit re-checks the same request, target and bound, asks freshly with required metadata
-and no saved answer, and runs OpenRouter's tool once through the raw-write guard's fresh inner call id. A host-signed
-grant path stays strictly USD-bounded, and there is no local host USD ceiling. A commit answer carries a `usage` mark when the provider reports exact cost
+it is always safe to call. The commit re-checks the same request, target and bound, runs OpenRouter's tool once through
+the shared MCP guard's fresh inner call id, asks freshly under `ask-changes` with required metadata and no saved answer,
+is allowed by default under `all` and is denied under `read-only`. A host-signed grant path stays strictly USD-bounded,
+and there is no local host USD ceiling. A commit answer carries a `usage` mark when the provider reports exact cost
 convertible to whole microdollars; when `total_cost` is absent or unconvertible, the answer is still returned without
 `usage` (never as zero), together with every id (`id`, `generation_id`, `job_id`, `batch_id`), link and file/image part.
 Read `get-generation`, `get-batch` or `get-video` and then `get-current-key` or `get-credits` to reconcile a charge.
-`tools.openrouter.credits` reads the account's remaining credit for free.
+`tools.openrouter.credits` reads the account's remaining credit for free; `tools.openrouter.models`, `providers`, `keys`,
+`presets` and `batches` read the five other free snapshots.
 
 A message needs `max_tokens` and a video needs `duration`. Transcription accepts `audio_url` (with length unknown in the
 preview) or `audio_base64` with `format`. Batch accepts `/v1/chat/completions`, `/v1/responses`, `/v1/messages`,
 `/v1/embeddings` and `/v1/audio/speech`, passes through extra body fields such as `temperature`, states length unknown
 when no token bound is present, and refuses `model`, `models`, `provider` or `max_completion_tokens` overrides. The
-decision action has an input-character bound; its direct tool asks every time through the raw-write hook. Never work
-around an unsupported spend with a raw tool, another alias or another action.
+decision action has an input-character bound; its direct tool follows the same access table. Never work around an
+unsupported spend with a raw tool, another alias or another action.
 
 A declined or blocked change is final. If a permission ask is refused, tell the person it was not done; do not retry the
 same change through another alias, action, raw tool or session.

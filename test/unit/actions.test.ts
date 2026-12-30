@@ -481,7 +481,8 @@ test("invalid or missing required inputs are refused", async () => {
   const handlers = (await import("../../src/handlers/index.ts")).handlersFor(runtime)
   assert.ok(handlers.plan_decision !== undefined)
   assert.ok(handlers.commit_decision !== undefined)
-  assert.equal(manifest.methods["mcp:send-decision"]?.effect, "ask")
+  assert.equal(manifest.methods["mcp:send-decision"]?.effect, undefined)
+  assert.equal(manifest.methods["mcp:send-decision"]?.class, "send")
 })
 
 test("transcription from audio_url and previously refused batches succeed and state length unknown", async () => {
@@ -647,7 +648,7 @@ test("a tampered unknown-price plan is refused before the vendor is asked", asyn
   assert.equal(runtime.fake.calls.length, 0)
 })
 
-test("only the seven action-backed raw tools ask in the manifest, and direct raw calls ask through the shared guard", async () => {
+test("the seven action-backed raw tools keep their routes, and the shared guard asks on them under ask-changes", async () => {
   assert.deepEqual(Object.keys(MCP_ROUTES).sort(), [
     "generate-image",
     "generate-speech",
@@ -659,14 +660,16 @@ test("only the seven action-backed raw tools ask in the manifest, and direct raw
   ])
   const allowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases: ["work"], manifest, routes: MCP_ROUTES })
   for (const tool of Object.keys(MCP_ROUTES)) {
-    assert.equal(manifest.methods[`mcp:${tool}`]?.effect, "ask", tool)
+    assert.equal(manifest.methods[`mcp:${tool}`]?.effect, undefined, tool)
     assert.match(allowance.routeFor(tool)?.plan ?? "", /^plan_/)
     assert.match(allowance.routeFor(tool)?.commit ?? "", /^commit_/)
   }
   assert.equal(manifest.methods["mcp:*"], undefined)
   const { registered } = await import("../support/register.ts")
   const runtime = fresh()
-  const plugin = await registered(runtime, { mcpGuard: allowance })
+  const plugin = await registered(runtime, { mcpGuard: allowance }, {
+    pluginOptions: { accounts: { work: {}, personal: {} }, access: "ask-changes" },
+  })
   try {
     const action = "openrouter-work_generate-image"
     const direct: GuardEvent = {
@@ -690,6 +693,28 @@ test("only the seven action-backed raw tools ask in the manifest, and direct raw
     const after: GuardEvent = { ...direct, effect: "allow", source: { type: "tool", messageID: "msg_guard", id: "call_inner" } }
     await plugin.evaluate(after)
     assert.equal(after.effect, "ask")
+  } finally {
+    await plugin.dispose()
+  }
+})
+
+test("the shared guard allows a direct action-backed raw tool under the default access all", async () => {
+  const allowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases: ["work"], manifest, routes: MCP_ROUTES })
+  const { registered } = await import("../support/register.ts")
+  const runtime = fresh()
+  const plugin = await registered(runtime, { mcpGuard: allowance })
+  try {
+    const direct: GuardEvent = {
+      sessionID: "ses_register",
+      agent: "build",
+      action: "openrouter-work_generate-image",
+      resources: ["*"],
+      effect: "allow" as const,
+      metadata: {},
+      source: { type: "tool" as const, messageID: "msg_guard", id: "call_direct" },
+    }
+    await plugin.evaluate(direct)
+    assert.equal(direct.effect, "allow")
   } finally {
     await plugin.dispose()
   }
@@ -900,7 +925,7 @@ test("every action previews and commits through the real register and act() on s
   const runtime = fresh()
   const plugin = await registered(runtime, {
     grant: { keys: { keys: { host_test: publicKey } }, audience: packageName, store: store.store, now: () => now },
-  })
+  }, { pluginOptions: { accounts: { work: {}, personal: {} }, access: "ask-changes" } })
   const consumer = "consumer:fixture"
   const host = {
     async openSession() {

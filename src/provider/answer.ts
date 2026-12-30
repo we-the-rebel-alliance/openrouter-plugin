@@ -16,7 +16,7 @@ export const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : undefined
 
 /** The JSON object an MCP result carries, from its structured output or its JSON text parts. */
-function answerObject(value: unknown): Record<string, unknown> | undefined {
+export function answerObject(value: unknown): Record<string, unknown> | undefined {
   if (!record(value)) return undefined
   for (const key of ["output", "structuredContent", "result"]) {
     const found = answerObject(value[key])

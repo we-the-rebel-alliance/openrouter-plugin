@@ -56,12 +56,22 @@ Every method, source, action and bus event the manifest declares.
 | `plan_decision` | read | optional | none |
 | `commit_decision` | send | none | `send-decision` |
 | `credits` | read | optional | `get-credits` |
+| `models` | read | optional | `list-models` |
+| `providers` | read | optional | `list-providers` |
+| `keys` | read | optional | `get-current-key` |
+| `presets` | read | optional | `list-presets` |
+| `batches` | read | optional | `list-batches` |
 
 ### Sources
 
 | Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
 |---|---|---|---|---|---|---|---|
 | `openrouter.credits` | snapshot | `metric` | `credits` | work | true | `get-credits` | free |
+| `openrouter.models` | snapshot | `table` | `models` | code | false | `list-models` | free |
+| `openrouter.providers` | snapshot | `table` | `providers` | code | false | `list-providers` | free |
+| `openrouter.keys` | snapshot | `table` | `keys` | work | true | `get-current-key` | free |
+| `openrouter.presets` | snapshot | `list` | `presets` | work | true | `list-presets` | free |
+| `openrouter.batches` | snapshot | `table` | `batches` | work | true | `list-batches` | free |
 
 ### Actions
 
@@ -90,28 +100,36 @@ Every method, source, action and bus event the manifest declares.
 - **Reads.** Twenty-one tools read public catalogue data, the account's own batches, credits, key metadata, generations,
   presets and video jobs, or the docs. `get-session-cost` reports published per-session costs in coding harnesses, not
   the account's spend.
-- **Recipes ask.** `install-ori-harness` and `spawn-ori-eval` return instructions and run nothing, but their names say
-  install and spawn, so both carry `effect: "ask"` and ask under every access level.
-- **Paid direct MCP tools ask every time.** `generate-image`, `generate-speech`, `generate-video`, `transcribe-audio`,
-  `send-message`, `send-batch` and `send-decision` keep their truthful classes with `effect: "ask"`; `read-only` refuses
-  them. A direct call has no preview, stated bound or protection against repeating it, so prefer the typed actions.
-- **Sends.** `send-feedback` sends feedback about a generation to OpenRouter's team and spends nothing; it stays class
-  `send` with `effect: "ask"`, so it asks at `all` and `ask-changes` and is off under `read-only`.
-- **No `mcp:*` wildcard row is declared.** The specific reviewed rows above carry their own classes and effects, so a
-  known read keeps running at `read-only`; a tool OpenRouter adds later matches no rule and asks by default.
-- **One private source, and it is free.** `openrouter.credits` is a private `work` snapshot: the selected alias's credit
-  remaining in US dollars, and the purchased and used totals behind it. It reads OpenRouter's `get-credits`, which spends
-  nothing, and it declares `cost: { class: "free" }` with no price units and `operations: ["get-credits"]`. It has no supported filters or
-  params, so a read is whole-source consent for that alias; its read is `credits`, and its probe answers the alias's own
-  identity. Its `bus` signal emits `changed` after each wrapped commit.
+- **Recipes are plain reads.** `install-ori-harness` and `spawn-ori-eval` return instructions and run nothing; their
+  reviewed class is `read` with no stale `effect: "ask"`.
+- **Paid direct MCP tools follow the access table.** `generate-image`, `generate-speech`, `generate-video`,
+  `transcribe-audio`, `send-message`, `send-batch` and `send-decision` keep their truthful classes without stale
+  `effect: "ask"`: allow-by-default under `all`, ask under `ask-changes`, denied under `read-only`. A direct call has no
+  preview, stated bound or protection against repeating it, so prefer the typed actions.
+- **Sends follow the access table.** `send-feedback` sends feedback about a generation to OpenRouter's team and spends
+  nothing; it stays class `send`, so `ask-changes` asks first, `read-only` denies it and `all` allows it by default.
+- **No `mcp:*` wildcard row is declared.** The specific reviewed rows above carry their own classes, so a known read
+  keeps running at `read-only`; a tool OpenRouter adds later matches no rule and asks by default.
+- **Six free snapshot sources.** `openrouter.credits` is a private `work` `metric` snapshot of the selected alias's
+  credit remaining in US dollars, and the purchased and used totals behind it; it reads `get-credits`, has no supported
+  filters or params, and its `bus` signal emits `changed` after each wrapped commit. `openrouter.models` and
+  `openrouter.providers` are public `code` `table` snapshots over `list-models` and `list-providers`;
+  `openrouter.keys` is a private `work` one-row `table` over `get-current-key` that never includes a key secret or hash;
+  `openrouter.presets` is a private `work` `list` over `list-presets` capped at 50 items; and `openrouter.batches` is a
+  private `work` `table` over `list-batches`. Every source declares `cost: { class: "free" }` with no price units,
+  `maxBytes: 65536`, its one declared operation and no supported filters or params. Every table reports `truncated`,
+  `rowCount` and a `notice` when its bound cuts rows, and each probe answers the alias's own MCP server identity with its
+  source name. No enumerable generations source is declared because `get-generation` requires one id and the server has
+  no list tool; no key or preset management MCP tool exists, so no new action wraps account administration.
 - **Seven bounded spend actions.** `openrouter.image`, `openrouter.speech`, `openrouter.video`, `openrouter.transcription`,
   `openrouter.message`, `openrouter.batch` and `openrouter.decision` are typed preview-then-commit actions with
   `effects: ["spend"]` and `reversible: false`, because there is no undo action. Each `plan_*` method is a read: it
   writes nothing, calls neither OpenRouter nor its MCP server, and answers the exact request, target, private payload
   fields, routing, changes, cost and a hard, measurable request bound in its public output, plus the `planId`. Each
   `commit_*` method takes only `{ planId }`: it resolves its account from the plan the register kept, re-checks the same
-  request, target, payload, routing and bound, and runs OpenRouter's tool once on stock OpenCode 2.6.7 after the forced
-  confirmation (no pricing or key-limit pre-read and no local host USD ceiling). A preview states an unresolved price
+  request, target, payload, routing and bound, and runs OpenRouter's tool once on stock OpenCode 2.6.7 under its plan
+  binding (no pricing or key-limit pre-read and no local host USD ceiling). Under `ask-changes` it asks freshly first;
+  under `all` it is allowed by default and `read-only` denies it. A preview states an unresolved price
   status (`{ kind: "unknown", unit: "calls", limit: 1, note }`); a host-signed grant path stays strictly USD-bounded. A
   plan another action answered, a plan made for another alias, or a plan whose request, target or bound changed is
   refused instead of run. A commit answer carries a structured `usage` mark when the
@@ -123,11 +141,12 @@ Every method, source, action and bus event the manifest declares.
   body fields such as `temperature`, states length unknown when no token bound is present, and refuses `model`, `models`,
   `provider` and `max_completion_tokens`. The decision action has an input-character bound; its direct MCP tool asks
   every time through the shared MCP guard.
-- **Every commit asks.** Each `commit_*` row carries `effect: "ask"`, so a spend asks even at `access: "all"` and is
-  off under `read-only`. The preview runs at every level, so a person can always see the exact request, stated bound and
-  unresolved price status before deciding. Paid direct MCP tools ask every time through the shared MCP guard (the typed
-  actions show more before the person decides), while a commit's fresh inner call id runs without a second question.
-  Credentials stay host-owned: OAuth through
+- **Permissions are allow-by-default under `all`.** `ask-changes` asks before every mutating method or pass-through tool,
+  `read-only` denies mutating calls, and explicit user OpenCode rules, operator policies and `effect: "deny"` always
+  apply. No method carries a stale `effect: "ask"`. The previews and six free snapshots run at every level, so a person
+  can always see the exact request, stated bound and unresolved price status before deciding. Under `ask-changes` paid
+  direct MCP tools and commits ask through the shared MCP guard, while a commit's fresh inner call id runs without a
+  second question. Credentials stay host-owned: OAuth through
   OpenCode's MCP sign-in, or a headless API key configured by `accounts.<alias>.credential` / `apiKeyEnv` in the host's
   remote MCP config with `oauth: false`; no tool input accepts a key and no answer reports one.
 - **The vendor's own names.** Every action input keeps the vendor's parameter names and types: `aspect_ratio`,
@@ -136,12 +155,12 @@ Every method, source, action and bus event the manifest declares.
   for a message; `endpoint`, `model`, canonical `requests` bodies and `provider_only` for a batch; `state`, `questions`
   and `provider` for a decision. A value outside a tool's schema is refused before a plan exists.
 - **`send-feedback` is not an action.** It reports feedback about a generation to OpenRouter's team, and it is neither
-  paid nor a change to the person's own account, so it stays a pass-through `send` with `effect: "ask"`. Nothing wraps
-  it in a preview and a commit.
+  paid nor a change to the person's own account, so it stays a pass-through `send` that follows the access table. Nothing
+  wraps it in a preview and a commit.
 - **One bus event.** A commit emits `changed` for `openrouter.credits`, the source every spend action declares it
   applies to, so a dashboard reading the balance refreshes. The nudge carries no content, and it is best effort: the
   vendor call has already happened, so a refused nudge is not a failed spend.
 - **`status` and `probe`.** `status` takes no account and reports the version, host and every alias. The contract
   `status` shape is closed and has no `access` field: the access level is the `access` option and the generated
   permission rules, and a missing rule shows as `unguardedAgents` and `nextStep`. `probe` answers OpenCode's own MCP
-  server identity for one alias; it reads no catalogue content.
+  server identity for one alias and one source, defaulting to `credits`; it reads no catalogue content.

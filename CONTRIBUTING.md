@@ -44,7 +44,7 @@ or the host skills test on its own, run `npm run bundle` first, because both rea
 ## The contract pin
 
 `package.json` pins the contract to its release tag,
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1`, and moves the pin with the contract's
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3`, and moves the pin with the contract's
 release. Never copy a contract module into this repository.
 
 The committed `package-lock.json` records the contract's repository over `git+https`, so a fresh `npm ci` needs no SSH
@@ -64,21 +64,23 @@ handler. Every capability has tests, including its negative cases.
 OpenRouter's 31 tools are pass-through `mcp:` methods. A pass-through `mcp:` method has no handler (the contract's
 `register` refuses one) and takes no `account` input, so it cannot be a `sources` read or an `actions` preview/commit.
 
-The plugin's own methods are the exception: `status`, `accounts_list`, `probe`, the free `credits` snapshot read, and the
-seven bounded spend pairs `plan_<kind>` and `commit_<kind>`. A preview is a read that writes nothing and calls neither
-OpenRouter nor its MCP server; it puts the exact request, target, private payload fields, routing, hard measurable
-request bound and unresolved price status in public output. A commit takes only `{ planId }`, resolves its account from
-the plan the register kept, re-checks the same request, target and bound, asks freshly with
-`metadata: { required: true, input }` and no saved answer, and runs OpenRouter's tool once on stock OpenCode 2.6.7 through
-the shared MCP guard's fresh inner call id (no pricing or key-limit pre-read and no local host USD ceiling). The commits
-carry `effect: "ask"`, so a spend asks even at `access: "all"` and is off under `read-only`. Paid direct MCP rows carry
-`effect: "ask"` and ask every time through the shared MCP guard (the typed actions show more before the person decides);
-the decision action carries an input-character bound. A commit emits `changed` for `openrouter.credits`, the source every
-spend action applies to, and includes `usage` when the answer carries exact `total_cost` (omitting `usage`, never zero,
-when absent or unconvertible, while keeping the answer and all returned ids, links and parts).
+The plugin's own methods are the exception: `status`, `accounts_list`, `probe`, the six free snapshot reads (`credits`,
+`models`, `providers`, `keys`, `presets`, `batches`), and the seven bounded spend pairs `plan_<kind>` and
+`commit_<kind>`. A preview is a read that writes nothing and calls neither OpenRouter nor its MCP server; it puts the
+exact request, target, private payload fields, routing, hard measurable request bound and unresolved price status in
+public output. A commit takes only `{ planId }`, resolves its account from the plan the register kept, re-checks the same
+request, target and bound, and runs OpenRouter's tool once on stock OpenCode 2.6.7 through the shared MCP guard's fresh
+inner call id (no pricing or key-limit pre-read and no local host USD ceiling). Permissions are allow-by-default under
+`all`; `ask-changes` asks freshly with `metadata: { required: true, input }` and no saved answer before every mutating
+call, `read-only` denies mutating calls, and explicit user OpenCode rules and `effect: "deny"` always apply. Paid direct
+MCP rows follow the same access table; the decision action carries an input-character bound. A commit emits `changed` for
+`openrouter.credits`, the source every spend action applies to, and includes `usage` when the answer carries exact
+`total_cost` (omitting `usage`, never zero, when absent or unconvertible, while keeping the answer and all returned ids,
+links and parts).
 
 `send-feedback` is not an action: it is neither paid nor a change to the person's own account, so it stays a pass-through
-`send` with `effect: "ask"` and is never wrapped in a preview and a commit.
+`send` and is never wrapped in a preview and a commit. No key or preset management MCP tool exists among the 31 tools, so
+no new action wraps account administration.
 
 ## Fixtures
 
@@ -94,9 +96,10 @@ npx plugin-kit record --account personal
 
 `npx plugin-kit record` redacts credentials, emails, phone numbers and home directories before it writes.
 
-The plugin has one snapshot source and no cursor-bearing read, so the fixture records no cross-account cursor case; the
-kit requires none for a snapshot source. `fixtures/beta/` holds the synthetic provider, MCP-expansion and screen
-fixtures used by the deterministic beta tests; none is a live provider recording or a real account.
+The plugin has six snapshot sources and no cursor-bearing read, so the fixture records no cross-account cursor case; the
+kit requires none for a snapshot source. Each source records its snapshot answer and probe. `fixtures/beta/` holds the
+synthetic provider, MCP-expansion and screen fixtures used by the deterministic beta tests; none is a live provider
+recording or a real account.
 
 ## Releases
 

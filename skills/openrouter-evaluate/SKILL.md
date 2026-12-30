@@ -6,10 +6,11 @@ description: A bounded, authorised test of OpenRouter models on real prompts, re
 # OpenRouter evaluation
 
 Turn a model-testing request into a small, bounded, inspectable experiment. Every inference call bills the account:
-`send-message`, `send-batch`, `send-decision` and the media tools in the images skill. Their direct MCP tools ask every
-time through the raw-write permission hook (the typed actions show more before the person decides); prefer the typed
-`plan_*` and `commit_*` actions. Every spend commit asks freshly with `metadata: { required: true, input }` and no saved answer, even under
-`access: "all"`; spend only on the user's explicit request, and the host's permission rules still apply.
+`send-message`, `send-batch`, `send-decision` and the media tools in the images skill. Their direct MCP tools follow the
+access table: allow-by-default under `access: "all"`, ask under `ask-changes`, denied under `read-only`; prefer the typed
+`plan_*` and `commit_*` actions. Under `ask-changes` every spend commit asks freshly with
+`metadata: { required: true, input }` and no saved answer; under `all` it is allowed by default. Spend only on the user's
+explicit request, and explicit user rules, operator policies and `effect: "deny"` still apply.
 
 ## Plan before spending
 
@@ -34,11 +35,10 @@ time through the raw-write permission hook (the typed actions show more before t
 
 1. Must use the typed pair: call `tools.openrouter.plan_message` per candidate (or `plan_decision` for a decision),
    show its exact request, target, private payload fields, routing, hard request bound and unknown-price cost shape,
-   then call its planId with the matching `commit_*`. The raw paid tools ask every time through the raw-write hook (the
-   typed actions show more before the person decides). Each commit asks freshly with `metadata: { required: true, input }`
-   and no saved answer, then runs
-   the confirmed tool once. Keep generation settings and bounds comparable where the schema supports them and record
-   any difference.
+   then call its planId with the matching `commit_*`. The raw paid tools follow the access table. Under `ask-changes`
+   each commit asks freshly with `metadata: { required: true, input }` and no saved answer, then runs the confirmed tool
+   once; under `all` it is allowed by default. Keep generation settings and bounds comparable where the schema supports
+   them and record any difference.
 2. Run serially. Stop on cancellation, a denied permission, an exhausted bound or a sign-in failure. A declined ask is
    final: report it and do not retry through another tool, alias or session. Never retry a spending call automatically
    after a timeout or an unclear answer: it may have completed and been billed. The plugin reports the outcome as
@@ -62,13 +62,12 @@ passed through, and a body must not carry `model`, `models`, `provider` or `max_
 bound is given (or for embeddings and audio/speech), the preview states length unknown. State the model, endpoint,
 request count, token bound when known, and that each completed request spends. Submit once; a batch can take up to 24
 hours. Poll it with `get-batch` minutes apart, and find it again with `list-batches`. Never resubmit after a timeout:
-look first, because the first submission may be running. The direct `send-batch` tool asks every time through the
-raw-write hook.
+look first, because the first submission may be running. The direct `send-batch` tool follows the access table.
 
 ## The Ori recipes
 
-`spawn-ori-eval` and `install-ori-harness` return instructions; retrieving them runs nothing, but both ask under every
-access level. Use them only when the user asks for an Ori or compatible harness evaluation. Reading a recipe never
+`spawn-ori-eval` and `install-ori-harness` return instructions; retrieving them runs nothing, and both are plain reads.
+Use them only when the user asks for an Ori or compatible harness evaluation. Reading a recipe never
 authorises running an installer or a larger experiment; get the user's explicit go-ahead, inspect the recipe, and state the
 planned dataset, candidates, repetitions, grading calls and spend controls before running anything.
 

@@ -4,7 +4,8 @@
 //
 // There is no signed-in OpenRouter account on the recording machine, so this is a synthetic recording: the plugin's real
 // manifest, account wiring and handler table, two aliases, OpenCode's own MCP list faked at its documented boundary, and
-// a fake vendor server that records the exact tool input each commit sends. It never claims a live OpenRouter capture.
+// a fake vendor server that records the exact tool input each commit sends. Every snapshot source records its own read
+// and probe. It never claims a live OpenRouter capture.
 //
 // Every action records its preview and its commit, so the kit sees what each answers and the person confirms. The grant
 // cases are signed test data, not a credential: a fresh Ed25519 key pair is made for the recording, only its public key
@@ -150,7 +151,9 @@ const INPUTS = {
   },
 }
 
-/** The answers the fake vendor gives each tool, so a commit answers what its own tool reports. */
+const providerFixture = JSON.parse(readFileSync("fixtures/beta/fake-provider.json", "utf8"))
+
+/** The answers the fake vendor gives each tool, so a commit answers what its own tool reports and each snapshot reads the synthetic catalogue and account metadata. */
 const ANSWERS = {
   "generate-image": { data: { id: "gen-img-fixture-1", generation_id: "gen-img-fixture-1", total_cost: "0.01" } },
   "generate-speech": { data: { id: "gen-audio-fixture-1", generation_id: "gen-audio-fixture-1", total_cost: "0.01" } },
@@ -160,6 +163,11 @@ const ANSWERS = {
   "send-batch": { data: { id: "batch_fixture_1", status: "validating", total_cost: "0.01" } },
   "send-decision": { data: { id: "gen-decision-fixture-1", answers: { release: { answer: true } }, total_cost: "0.01" } },
   "get-credits": { data: { total_credits: 20, total_usage: 7.5 } },
+  "list-models": { data: providerFixture.models },
+  "list-providers": { data: providerFixture.providers },
+  "get-current-key": { data: providerFixture.key },
+  "list-presets": { data: providerFixture.presets },
+  "list-batches": { data: providerFixture.batches },
 }
 
 // Drive probe and status through the real handler table, so a recording cannot describe an answer the plugin does not
@@ -169,9 +177,18 @@ for (const [tool, answer] of Object.entries(ANSWERS)) runtime.fake.answers.set(t
 const status = await run(runtime, "status", {})
 if (status.state !== "ready") throw new Error(`the synthetic runtime must record a ready status, not ${status.state}`)
 
-// The credits snapshot and its probe, for the one source the plugin declares.
-const credits = await run(runtime, "credits", { source: "credits" }, "work")
-const probe = await run(runtime, "probe", {}, "work")
+// Every source snapshot and its probe, keyed by the source id.
+const sources = {}
+for (const source of manifest.sources) {
+  const input = source.input ?? {}
+  const account = "work"
+  const answer = await run(runtime, source.method, { ...input }, account)
+  const probe = await run(runtime, "probe", { ...input }, account)
+  sources[source.id] = {
+    snapshot: { input: { ...input, account }, answer },
+    probe: { input: { ...input, account }, answer: probe },
+  }
+}
 
 // Every action: its preview, then its commit with the plan the preview answered, so the kit sees both answers.
 const actions = []
@@ -192,8 +209,9 @@ const fixture = {
     "Recorded from the plugin's own two-alias runtime against a fake vendor server: OpenCode's MCP list and its tool " +
     `executors are faked at their documented boundaries, and no live OpenRouter account was available. accounts.real: true makes T1 run the two-account cases against the real ${manifest.plugin.host.opencode} ` +
     "host (plugin-contract docs/conformance.md), not a live provider recording. Every action records its preview and " +
-    "its commit, and every commit sends the exact vendor input the preview kept. accounts.cursors is empty because the " +
-    "plugin declares no events source, so there is no honest cross-account cursor case to record.",
+    "its commit, and every commit sends the exact vendor input the preview kept. Every snapshot source records its own " +
+    "read and probe. accounts.cursors is empty because the plugin declares no events source, so there is no honest " +
+    "cross-account cursor case to record.",
   plugin: packageName,
   namespace: manifest.plugin.summary,
   accounts: {
@@ -203,18 +221,7 @@ const fixture = {
     unknown: { method: "probe", account: "nobodyhere", code: "ACCOUNT_UNKNOWN" },
     cursors: [],
   },
-  sources: {
-    "openrouter.credits": {
-      snapshot: {
-        input: { source: "credits", account: "work" },
-        answer: credits,
-      },
-      probe: {
-        input: { source: "credits", account: "work" },
-        answer: probe,
-      },
-    },
-  },
+  sources,
   events: {
     emitted: [...emitted],
     status,
@@ -227,6 +234,6 @@ const fixture = {
 mkdirSync("fixtures", { recursive: true })
 writeFileSync("fixtures/conformance.json", `${JSON.stringify(fixture, null, 2)}\n`)
 console.log(
-  `recorded fixtures/conformance.json for ${packageName}: ${actions.length} actions, the credits snapshot, ` +
-    `a probe for ${aliases.join(" and ")}, and status ${status.state}`,
+  `recorded fixtures/conformance.json for ${packageName}: ${actions.length} actions, ${manifest.sources.length} snapshot ` +
+    `sources with probes, status ${status.state}`,
 )

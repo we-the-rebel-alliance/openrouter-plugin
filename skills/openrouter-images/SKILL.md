@@ -6,9 +6,9 @@ description: Image, speech or video generation and audio transcription through O
 # OpenRouter media
 
 `generate-image`, `generate-speech`, `generate-video` and `transcribe-audio` each bill the account. Their direct MCP
-tools ask every time through the raw-write permission hook (the typed actions show more before the person decides);
-prefer the typed `plan_*` and `commit_*` actions. Use them only for the user's explicit media request, one agreed call at a time, and never as a
-diagnostic.
+tools follow the access table: allow-by-default under `access: "all"`, ask under `ask-changes`, denied under `read-only`;
+prefer the typed `plan_*` and `commit_*` actions. Use them only for the user's explicit media request, one agreed call at
+a time, and never as a diagnostic.
 
 ## Before the call
 
@@ -16,9 +16,10 @@ diagnostic.
    seed or edit field names. Support only what the schema and the selected model expose.
 2. Use `list-models` and `get-model` to find a currently available model with the required output modality. Inspect
    `list-model-endpoints` only when provider, regional or price differences affect the choice.
-3. State the proposed model, the requested output, the intended call count and any budget or data constraint. Every
-   spend commit asks first, even under `access: "all"`, so the user's request is the authorisation; the host's
-   permission rules still apply. Default to one generation unless the user asks for more.
+3. State the proposed model, the requested output, the intended call count and any budget or data constraint. Under
+   `ask-changes` every spend commit asks first; under `access: "all"` it is allowed by default, so the user's explicit
+   request is the authorisation. Explicit user rules, operator policies and `effect: "deny"` always apply. Default to one
+   generation unless the user asks for more.
 4. Send only the prompt and inputs authorised for this request. Do not read repository files or unrelated private media.
    If the request needs reference images or editing and the schema cannot take them, explain the gap before spending.
 5. Each preview states a hard, measurable request bound: one image, one speech synthesis over its input text, a video
@@ -33,10 +34,10 @@ diagnostic.
 The typed pairs are the only route: `plan_image`, `plan_speech`, `plan_video` and `plan_transcription` each answer the
 exact request, target, private payload fields, routing, hard request bound and unknown-price cost shape, and touch
 nothing; `commit_image`, `commit_speech`, `commit_video` and `commit_transcription` re-check the same request, target
-and bound, ask freshly with `metadata: { required: true, input }` and no saved answer, and run the confirmed tool once
-through the raw-write guard's fresh inner call id. Show the preview to the user before committing. The raw `generate-*`
-and `transcribe-audio` tools ask every time through the raw-write hook. A plan for one alias cannot be committed under
-another;
+and bound and run the confirmed tool once through the shared MCP guard's fresh inner call id. Under `ask-changes` each
+commit asks freshly with `metadata: { required: true, input }` and no saved answer; under `all` it is allowed by default;
+under `read-only` it is denied. Show the preview to the user before committing. The raw `generate-*` and
+`transcribe-audio` tools follow the access table. A plan for one alias cannot be committed under another;
 a mismatched or unknown alias is refused.
 
 ## One call, then report

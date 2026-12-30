@@ -18,24 +18,26 @@ The unit tests are in `test/unit/`, the recorded conformance fixture is replayed
 is loaded in the embedded OpenCode 2.6.7 host in `test/host/`. The pack test is in `test/pack/`.
 
 `test/unit/policy.test.ts`, `manifest.test.ts` and `mcp-expansion.test.ts` read the rules the manifest generates and prove
-that `send-feedback` answers `ask` for every alias under `access: "all"`, that the reviewed 31-tool MCP expansion keeps
-its classes and effects (raw paid tools ask), and that a tool added later asks by default at every
-level.
+allow-by-default permissions under `access: "all"` (every non-denied method and pass-through tool runs), `ask-changes`
+asking before every mutating call, `read-only` denying mutating calls, no stale `effect: "ask"` on any method, and a
+tool added later asking by default at every level.
 
 `test/unit/synthetic-provider.test.ts` drives the fake OpenCode MCP boundary with `fixtures/beta/fake-provider.json`:
 deterministic model, endpoint and price comparison; per-alias private credit snapshots with no undeclared filter; one
 approved bounded paid image operation counted once through a synthetic host-owned transport double; a denied commit
 with no provider effect and a final refusal; a paid failure proven before dispatch that reports no charge; and an
 ambiguous post-dispatch failure that keeps the uncertain outcome, refuses a duplicate replay and recovers through
-`get-generation`. `test/unit/actions.test.ts` proves each preview discloses its exact request, target, private payload
-fields, routing, request bound (or length unknown for `audio_url` transcription and unbounded batches) and unresolved
-price status, that commit refuses a changed request or bound, that batch bodies cannot override the model, provider or
-token bound field while passing through extra fields such as `temperature`, that commits run once on stock OpenCode after
-forced confirmation with no pricing or key-limit pre-read, and that `usage` is included when `total_cost` is exact while
-absent or unconvertible cost still returns the answer, ids, links and parts without `usage`. The decision action has its
-own validation and fixture recording.
+`get-generation`. `test/unit/sources.test.ts` proves the five added free snapshot reads map their tools to bounded 64 KB
+tables or lists, cut a large catalogue honestly with `truncated`, `rowCount` and a `notice`, and never copy a key secret
+or hash. `test/unit/actions.test.ts` proves each preview discloses its exact request, target, private payload fields,
+routing, request bound (or length unknown for `audio_url` transcription and unbounded batches) and unresolved price
+status, that commit refuses a changed request or bound, that batch bodies cannot override the model, provider or token
+bound field while passing through extra fields such as `temperature`, that commits run once on stock OpenCode under their
+plan binding with no pricing or key-limit pre-read (asking freshly under `ask-changes`), and that `usage` is included
+when `total_cost` is exact while absent or unconvertible cost still returns the answer, ids, links and parts without
+`usage`. The decision action has its own validation and fixture recording.
 `test/unit/provider.test.ts` proves the stock host runs a paid commit through its fresh inner call id while the shared
-guard asks on a direct raw call. `test/unit/accounts.test.ts` proves host-configured static API-key auth passes only to
+guard asks on a direct raw call under `ask-changes` and allows it under `all`. `test/unit/accounts.test.ts` proves host-configured static API-key auth passes only to
 the MCP server config and never into registration metadata. `test/unit/presentation-screens.test.ts` renders the neutral
 and alternate-brand screen cases from `fixtures/beta/screens.json`, including requested versus verified scopes and the
 wrong-account observation. All fixtures are synthetic and use no live provider, credential or real account.
@@ -46,8 +48,8 @@ wrong-account observation. All fixtures are synthetic and use no live provider, 
   live OpenRouter compatibility recording and make no claim about real OAuth or provider responses or live pricing key
   semantics. The bound in a preview is a request bound in tokens, characters, seconds, bytes, images or requests (or
   length unknown), with an explicit unresolved USD price status; no plugin test claims a hard dollar cap or a hardcoded
-  price. On stock OpenCode 2.6.7, paid commits run once after the forced confirmation with no pricing or key-limit
-  pre-read and no local host USD ceiling; a host-signed grant path stays strictly USD-bounded.
+  price. On stock OpenCode 2.6.7, paid commits run once under their plan binding with no pricing or key-limit pre-read
+  and no local host USD ceiling; a host-signed grant path stays strictly USD-bounded.
 - `host.tested` stays empty and `host.opencode` is exact `2.6.7`. Another OpenCode release is not refused: the plugin
   starts and `status` reports it as untested; only a missing host function refuses, and names it.
 - The plugin relies on the contract's `register` for single-use plan consumption, replay of a completed result and
@@ -55,7 +57,7 @@ wrong-account observation. All fixtures are synthetic and use no live provider, 
   permission, and does not retry a failed paid call.
 - A wrapped spend commit emits `changed` for `openrouter.credits`; a direct pass-through vendor call does not emit the
   plugin's bus event, so balance readers pull the snapshot for exact state.
-- `v0.0.10` is a beta release for OpenCode 2.6.7.
+- `v0.0.11` is a release for OpenCode 2.6.7.
 
 ## The committed bundle
 

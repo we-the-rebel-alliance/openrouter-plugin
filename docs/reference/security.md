@@ -6,17 +6,17 @@ The plugin itself sends no request and opens no network connection. Every tool c
 the server it signed in to, `https://mcp.openrouter.ai/mcp`, or an executor the host exposes. A catalogue read sends
 only its filters. A spend preview calls nothing and shows the exact request, target, private payload fields, routing,
 request bound (or length unknown for `audio_url` transcription and unbounded batches) and unresolved price status. A
-spending commit validates that exact plan, asks freshly with `metadata: { required: true, input }` and no saved answer,
-and runs OpenRouter's tool once on stock OpenCode 2.6.7 (no pricing or key-limit pre-read and no local host USD ceiling).
-A host-signed grant path stays strictly USD-bounded.
+spending commit validates that exact plan and runs OpenRouter's tool once on stock OpenCode 2.6.7 (no pricing or
+key-limit pre-read and no local host USD ceiling). Under `ask-changes` it asks freshly with
+`metadata: { required: true, input }` and no saved answer; under `all` it is allowed by default and under `read-only` it
+is denied. A host-signed grant path stays strictly USD-bounded.
 
 The typed spend actions disclose the private payload fields in `output.request` and `output.private_payload`: prompts,
 messages, system prompts, state, questions, audio bytes and media URLs leave the machine for OpenRouter and the upstream
 provider its routing selects. When provider routing is unrestricted, OpenRouter may route to any compatible provider
 with fallbacks; when `provider.only`, `order`, `ignore`, `allow_fallbacks` or `provider_only` are set, the preview names
-that restriction. Media tools set no per-provider restriction, and the preview says so. A raw paid MCP tool asks every
-time through the shared MCP guard (and is refused under `read-only`); the typed action shows more before the person
-decides.
+that restriction. Media tools set no per-provider restriction, and the preview says so. A raw paid MCP tool follows the access table:
+allow-by-default under `all`, ask under `ask-changes`, denied under `read-only`.
 
 ## Credentials
 
@@ -26,14 +26,15 @@ tool input. A headless deployment may configure a static provider key through `a
 `accounts.<alias>.apiKeyEnv`; the plugin resolves it and passes it only in the host's remote MCP config with
 `oauth: false` and a static Bearer header, which the stock 2.6.7 host supports. The key is never printed, returned,
 stored in an answer or status, or included in a fixture; `probe` and `accounts_list` read only non-secret server and
-connection metadata and neither is a provider identity.
+connection metadata and neither is a provider identity. The `openrouter.keys` snapshot reads only selected non-secret
+current-key metadata fields and never copies a key secret, hash or user id.
 
 ## Where plans are kept
 
 `register` keeps each preview and its result in `opencode/plugin-data/openrouter/execution.sqlite` under
 `$XDG_DATA_HOME` (or `~/.local/share`), readable only by that person's account. It holds the whole preview, with message
 text and names and whatever the question shortens, and no sign-in token or key. A plan can be committed for 15 minutes,
-including after a restart, and the commit asks as always. A preview's content is deleted when its commit ends, or at the
+including after a restart, and the commit follows the access rules and explicit user rules. A preview's content is deleted when its commit ends, or at the
 next preview or start after its 15 minutes if nobody commits it; its ids and times and the answer of a successful commit
 stay for at least seven days, and a commit with an unknown outcome stays on record without the content, so nothing is
 sent twice.
@@ -68,8 +69,8 @@ Seven actions pair a free preview with one paid commit: `openrouter.image`, `ope
 target, private payload fields, routing, changes, cost statement, unresolved price status and a hard, measurable
 request bound in `output`, plus the `planId` the register mints. A `commit_<kind>` takes only `{ planId }`, resolves
 its account from the plan the register kept, enforces the same request, target, payload, routing and bound before
-dispatch, asks once and runs OpenRouter's tool once. No pricing or key-limit read precedes it, and there is no local
-host USD ceiling. A
+dispatch, and runs OpenRouter's tool once. Under `ask-changes` it asks once first; under `all` it is allowed by default
+and under `read-only` it is denied. No pricing or key-limit read precedes it, and there is no local host USD ceiling. A
 plan another action answered, a plan made for another alias, or a plan whose request, target or bound changed is
 `PLAN_INVALID` rather than a call nobody confirmed.
 
@@ -97,31 +98,38 @@ one door that reaches the vendor, and it reaches it for the account the plan nam
 The plugin installs no hook around a tool call. OpenCode's permission rules, generated from the manifest's classes by the
 contract's `access` module, are the only gate:
 
-| Level | Reads | Writes and sends | Paid direct MCP tools |
+| Level | Reads, previews and snapshot sources | Writes, sends and commits | Paid direct MCP tools |
 |---|---|---|---|
-| `all` | run | ask first | denied |
-| `ask-changes` | run | ask first | denied |
-| `read-only` | run | off | denied |
+| `all` | run | run | run |
+| `ask-changes` | run | ask first | ask first |
+| `read-only` | run | denied | denied |
 
-Every reviewed write or send asks before it runs at `all` and `ask-changes`, and is off under `read-only`, including
-the seven action-backed raw paid MCP tools (which ask every time through the shared MCP guard while a commit's fresh inner
-call id runs without a second question). The two recipe reads ask at every level. No `mcp:*` wildcard row is declared; a
-tool OpenRouter adds later matches no rule and asks by default.
+Permissions are allow-by-default under `all`: every declared method and pass-through tool runs without forcing a prompt.
+`ask-changes` asks before every mutating method or pass-through tool, `read-only` denies mutating calls, and explicit
+user OpenCode rules, operator policies and `effect: "deny"` always apply. The seven action-backed raw paid MCP tools and
+the seven spend commits follow the same table, while a commit's fresh inner call id runs without a second question. The
+two recipe reads are plain reads. No `mcp:*` wildcard row is declared; a tool OpenRouter adds later matches no rule and
+asks by default.
 
 ## Spending
 
 Seven vendor tools bill the account: `send-message`, `send-batch`, `send-decision`, `transcribe-audio`,
-`generate-image`, `generate-speech` and `generate-video`. Their direct MCP tools ask every time through the shared MCP
-guard (the typed actions show more before the person decides). Seven typed actions offer the bounded paths above,
-including the decision request with its input-character bound. `send-feedback` does not bill and asks at every level.
-Each preview states its request bound (or length unknown) and an unresolved price status; on stock OpenCode 2.6.7 every
-spend commit runs once after the forced confirmation with no pricing or key-limit pre-read and no local host USD ceiling.
-Even under the default `access: "all"`, a spend commit asks before it runs; `read-only` turns it off.
+`generate-image`, `generate-speech` and `generate-video`. Their direct MCP tools follow the access table:
+allow-by-default under `all`, ask under `ask-changes`, denied under `read-only`. Seven typed actions offer the bounded
+paths above, including the decision request with its input-character bound. `send-feedback` does not bill and is class
+`send`, so it follows the same table. Each preview states its request bound (or length unknown) and an unresolved price
+status; on stock OpenCode 2.6.7 every spend commit runs once under its plan binding with no pricing or key-limit pre-read
+and no local host USD ceiling. Under `ask-changes` a spend commit asks before it runs; under `all` it is allowed by
+default and `read-only` denies it.
 
-The `openrouter.credits` source is a free, private `metric` snapshot of the selected alias's credit remaining, so a
-dashboard reads the balance before and after a spend. A wrapped commit emits `changed` for that source once the vendor
-has answered, and the nudge carries no content: a refused nudge is not a failed spend, because the call already happened
-and the next read is the truth. A direct raw vendor tool call does not emit the event.
+The six sources are free snapshots with no supported filters or params. `openrouter.credits` is a private `metric` of
+the selected alias's credit remaining, so a dashboard reads the balance before and after a spend. `openrouter.models`
+and `openrouter.providers` are public `table` snapshots; `openrouter.keys` is a private one-row `table` of non-secret
+current-key metadata; `openrouter.presets` is a private `list` of up to 50 items; and `openrouter.batches` is a private
+`table`. Every table is bounded to 64 KB and states `truncated`, `rowCount` and a `notice` when cut. A wrapped commit
+emits `changed` for `openrouter.credits` once the vendor has answered, and the nudge carries no content: a refused nudge
+is not a failed spend, because the call already happened and the next read is the truth. A direct raw vendor tool call
+does not emit the event.
 
 ## Reporting
 

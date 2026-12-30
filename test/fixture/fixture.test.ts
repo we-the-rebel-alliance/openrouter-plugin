@@ -106,13 +106,16 @@ test("the fixture records a preview and a commit for every non-local action", ()
   }
 })
 
-test("the recorded source answers the credits snapshot and a probe, and both carry the untrusted mark", async () => {
-  const recorded = fixture.sources["openrouter.credits"]
-  assert.ok(recorded?.snapshot !== undefined, "the credits snapshot is recorded")
-  assert.equal(recorded.snapshot.answer.trust, "untrusted")
-  assert.equal(recorded.snapshot.answer.account, "work")
-  assert.ok(recorded.probe !== undefined, "the credits probe is recorded")
-  assert.equal(recorded.probe.answer.trust, "untrusted")
+test("every recorded source answers its snapshot and a probe, and both carry the untrusted mark", async () => {
+  for (const source of manifest.sources) {
+    const recorded = fixture.sources[source.id]
+    assert.ok(recorded?.snapshot !== undefined, `${source.id} snapshot is recorded`)
+    assert.equal(recorded.snapshot.answer.trust, "untrusted", source.id)
+    assert.equal(recorded.snapshot.answer.account, "work", source.id)
+    assert.ok(recorded.probe !== undefined, `${source.id} probe is recorded`)
+    assert.equal(recorded.probe.answer.trust, "untrusted", source.id)
+    assert.equal(recorded.probe.answer.account, "work", source.id)
+  }
 })
 
 test("every recorded grant case verifies or is refused exactly as recorded", async () => {

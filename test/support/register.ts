@@ -95,6 +95,8 @@ export interface RegisteredOptions {
   readonly permission?: (input: AssertionRecord) => void | Promise<void>
   /** The session and agent rules; default allow the plugin namespace. */
   readonly rules?: readonly PermissionRule[]
+  /** Plugin options this registration runs with; default the fixture's two-alias options. */
+  readonly pluginOptions?: Readonly<Record<string, unknown>>
 }
 
 /** The refusal a `rpc.error` call carries, transported as a thrown error. */
@@ -123,7 +125,7 @@ function contextFor(
   return {
     dataRoot,
     context: {
-      options: OPTIONS,
+      options: options.pluginOptions ?? OPTIONS,
       app: { version: "2.6.7" },
       agent: {
         async list() {

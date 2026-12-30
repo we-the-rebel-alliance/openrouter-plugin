@@ -1,5 +1,5 @@
 {
-  "$comment": "Synthetic-only provider double data. Models, providers, prices and account balances are invented and no live provider response, real account or credential appears here.",
+  "$comment": "Synthetic-only provider double data. Models, providers, prices, account balances, key metadata, presets and batches are invented and no live provider response, real account or credential appears here.",
   "provenance": "synthetic",
   "accounts": {
     "work": {
@@ -17,8 +17,14 @@
     {
       "id": "synthetic/atlas-1",
       "name": "Atlas One",
-      "input_modalities": ["text", "image"],
-      "output_modalities": ["text", "image"],
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "output_modalities": [
+        "text",
+        "image"
+      ],
       "context_length": 128000,
       "pricing": {
         "prompt": "0.000001",
@@ -29,8 +35,12 @@
     {
       "id": "synthetic/echo-mini",
       "name": "Echo Mini",
-      "input_modalities": ["text"],
-      "output_modalities": ["text"],
+      "input_modalities": [
+        "text"
+      ],
+      "output_modalities": [
+        "text"
+      ],
       "context_length": 32000,
       "pricing": {
         "prompt": "0.0000002",
@@ -40,8 +50,12 @@
     {
       "id": "synthetic/tide-speech",
       "name": "Tide Speech",
-      "input_modalities": ["text"],
-      "output_modalities": ["audio"],
+      "input_modalities": [
+        "text"
+      ],
+      "output_modalities": [
+        "audio"
+      ],
       "context_length": 8000,
       "pricing": {
         "prompt": "0.0000004",
@@ -152,5 +166,43 @@
         }
       }
     }
-  }
+  },
+  "key": {
+    "label": "synthetic work key",
+    "limit": 100,
+    "limit_remaining": 50,
+    "usage": 50,
+    "limit_reset": "monthly",
+    "is_free_tier": false,
+    "hash": "synthetic-hash-should-not-appear"
+  },
+  "presets": [
+    {
+      "slug": "synthetic-research",
+      "name": "Synthetic research",
+      "description": "Balanced research preset for synthetic fixtures."
+    },
+    {
+      "slug": "synthetic-build",
+      "name": "Synthetic build",
+      "description": "Terse build preset with a low reasoning effort."
+    }
+  ],
+  "batches": [
+    {
+      "id": "batch_synthetic_1",
+      "status": "completed",
+      "endpoint": "/v1/chat/completions",
+      "model": "synthetic/atlas-1",
+      "created_at": "2027-01-15T07:00:00.000Z",
+      "completed_at": "2027-01-15T07:30:00.000Z"
+    },
+    {
+      "id": "batch_synthetic_2",
+      "status": "validating",
+      "endpoint": "/v1/responses",
+      "model": "synthetic/echo-mini",
+      "created_at": "2027-01-15T07:45:00.000Z"
+    }
+  ]
 }

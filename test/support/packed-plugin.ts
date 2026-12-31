@@ -71,6 +71,8 @@ export interface PackedOptions {
   readonly permission?: (assertion: PackedAssertion) => void | Promise<void>
   readonly rules?: readonly PermissionRule[]
   readonly access?: "all" | "ask-changes" | "read-only"
+  /** An explicit isolated test data root, shared only by named restart workers. Defaults to a fresh temporary root. */
+  readonly dataHome?: string | undefined
 }
 
 interface PluginDefinition {
@@ -96,9 +98,15 @@ export async function registeredPacked(packageDirectory: string, standIn: Counte
   const session = { agent: "build", permissions: rules }
   const mcpServers = new Map<string, unknown>()
   const pluginOptions = { ...COUNTED_OPTIONS, access: options.access ?? "all" }
-  const dataHome = process.env.XDG_DATA_HOME
-  const localData = mkdtempSync(join(tmpdir(), "openrouter-packed-"))
-  if (dataHome === undefined) process.env.XDG_DATA_HOME = localData
+  const previousDataHome = process.env.XDG_DATA_HOME
+  const ownDataHome = options.dataHome === undefined
+  const dataHome = options.dataHome ?? mkdtempSync(join(tmpdir(), "openrouter-packed-"))
+  process.env.XDG_DATA_HOME = dataHome
+  const restoreDataHome = () => {
+    if (previousDataHome === undefined) delete process.env.XDG_DATA_HOME
+    else process.env.XDG_DATA_HOME = previousDataHome
+    if (ownDataHome) rmSync(dataHome, { recursive: true, force: true })
+  }
   const executors = countedExecutors(standIn, ["work", "personal"])
 
   const context = {
@@ -257,7 +265,13 @@ export async function registeredPacked(packageDirectory: string, standIn: Counte
     },
   }
 
-  const cleanup = await plugin.setup(context)
+  let cleanup: unknown
+  try {
+    cleanup = await plugin.setup(context)
+  } catch (error) {
+    restoreDataHome()
+    throw error
+  }
   const disposeSetup = typeof cleanup === "function" ? (cleanup as () => Promise<void> | void) : undefined
   return {
     assertions,
@@ -293,9 +307,7 @@ export async function registeredPacked(packageDirectory: string, standIn: Counte
     },
     async dispose() {
       await disposeSetup?.()
-      if (dataHome === undefined) delete process.env.XDG_DATA_HOME
-      else process.env.XDG_DATA_HOME = dataHome
-      rmSync(localData, { recursive: true, force: true })
+      restoreDataHome()
       for (const hook of hooks.splice(0)) void hook
     },
   }

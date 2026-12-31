@@ -195,7 +195,7 @@ test("all seven packed release commits run once, replay the first answer and acc
   }
 })
 
-test("all seven ambiguous dropped replies keep one submission and charge, refuse a replacement and recover by lookup", async () => {
+test("all seven ambiguous dropped replies keep one submission and charge, preserve uncertainty and keep a new operation distinct", async () => {
   for (const method of COUNTED_METHODS) {
     const standIn = new CountedStandIn()
     await withPlugin(standIn, async (plugin) => {
@@ -206,6 +206,7 @@ test("all seven ambiguous dropped replies keep one submission and charge, refuse
       const dropped = await refusalOf(() => plugin.call(method.commit, { planId }))
       assert.equal(dropped.code, "UNAVAILABLE", method.tool)
       assert.match(dropped.message, /uncertain|could not be confirmed/i, method.tool)
+      assert.doesNotMatch(dropped.message, new RegExp(expectedID(method)), "a lost reply must not disclose an id it did not receive")
       assert.deepEqual(standIn.counts("work", method.tool), {
         requests: 1,
         submissions: 1,
@@ -215,6 +216,7 @@ test("all seven ambiguous dropped replies keep one submission and charge, refuse
 
       const duplicate = await refusalOf(() => plugin.call(method.commit, { planId }))
       assert.equal(duplicate.code, "PLAN_USED", method.commit)
+      assert.match(duplicate.message, /uncertain|do not retry/i, method.commit)
       assert.deepEqual(standIn.counts("work", method.tool), {
         requests: 1,
         submissions: 1,
@@ -223,21 +225,13 @@ test("all seven ambiguous dropped replies keep one submission and charge, refuse
       })
 
       standIn.dropReplies(undefined)
-      const existing = standIn.objects("work", method.tool)[0]
-      assert.ok(existing !== undefined)
-      assert.equal(existing[method.idKey], expectedID(method))
-      const recovered = standIn.run("work", method.lookup, method.lookupInput(existing))
-      const recoveredOutput = recovered.output as { readonly data?: Record<string, unknown> }
-      assert.deepEqual(recoveredOutput.data, existing, `${method.tool} lookup returns the existing object`)
-      assert.equal(standIn.counts("work", method.tool).submissions, 1, "a lookup is a free read")
-
       const nextPreview = await plugin.call(method.plan, { account: "work", ...PROBE_INPUTS[method.plan] })
       const nextPlanId = String(nextPreview.planId)
       assert.notEqual(nextPlanId, planId)
       const fresh = await plugin.call(method.commit, { planId: nextPlanId })
       const freshOutput = fresh.output as Record<string, unknown>
       assert.equal(freshOutput[method.idKey], expectedID(method, 2))
-      assert.notEqual(freshOutput[method.idKey], existing[method.idKey])
+      assert.notEqual(freshOutput[method.idKey], expectedID(method))
       assert.deepEqual(standIn.counts("work", method.tool), {
         requests: 2,
         submissions: 2,
@@ -261,12 +255,12 @@ for (const scenario of ["message", "batch"] as const) {
   const method = COUNTED_METHODS.find((entry) => entry.commit === `commit_${scenario}`)
   if (method === undefined) throw new Error(`no counted method for ${scenario}`)
 
-  test(`a ${scenario} accepted then lost before restart keeps one submission, charge and existing id`, () => {
+  test(`a ${scenario} accepted then lost before restart keeps one submission and charge and refuses replay as uncertain`, () => {
     const temp = countedScratch()
     try {
       const env = {
         PACK_DIR: packed(),
-        XDG_DATA_HOME: join(temp.directory, "data"),
+        REPLAY_DATA_HOME: join(temp.directory, "data"),
         STATE_PATH: join(temp.directory, "state.json"),
         PLAN_PATH: join(temp.directory, "plan.json"),
         RESULT_PATH: join(temp.directory, "result.json"),
@@ -283,30 +277,24 @@ for (const scenario of ["message", "batch"] as const) {
       assert.equal(acceptedState.submissions[key], 1)
       assert.equal(acceptedState.chargesMicros[key], expectedCost(method))
       assert.equal(acceptedState.objects[key]?.length, 1)
-      assert.equal(existsSync(join(env.XDG_DATA_HOME, "opencode", "plugin-data", "openrouter", "execution.sqlite")), true)
+      assert.equal(existsSync(join(env.REPLAY_DATA_HOME, "opencode", "plugin-data", "openrouter", "execution.sqlite")), true)
 
       const second = runWorker({ ...env, PHASE: "replay-after-crash" })
       assert.equal(second.status, 0, `${second.stdout}\n${second.stderr}`)
       const result = JSON.parse(readFileSync(env.RESULT_PATH, "utf8")) as {
         readonly replayCode: string
         readonly replayMessage: string
-        readonly existing: Record<string, unknown>
-        readonly lookup: Record<string, unknown>
-        readonly read: { readonly output: { readonly data: Record<string, unknown> } }
         readonly beforeNew: { readonly requests: number; readonly submissions: number; readonly chargesMicros: number; readonly objects: number }
         readonly fresh: { readonly output: Record<string, unknown> }
         readonly afterNew: { readonly requests: number; readonly submissions: number; readonly chargesMicros: number; readonly objects: number }
       }
       assert.equal(result.replayCode, "PLAN_USED")
       assert.match(result.replayMessage, /uncertain|do not retry/i)
-      assert.equal(result.existing[method.idKey], expectedID(method))
-      assert.deepEqual(result.lookup, result.existing)
-      assert.deepEqual(result.read.output.data, result.existing)
       assert.equal(result.beforeNew.submissions, 1)
       assert.equal(result.beforeNew.chargesMicros, expectedCost(method))
       assert.equal(result.beforeNew.objects, 1)
       assert.equal(result.fresh.output[method.idKey], expectedID(method, 2))
-      assert.notEqual(result.fresh.output[method.idKey], result.existing[method.idKey])
+      assert.notEqual(result.fresh.output[method.idKey], expectedID(method))
       assert.equal(result.afterNew.submissions, 2)
       assert.equal(result.afterNew.chargesMicros, expectedCost(method) * 2)
       assert.equal(result.afterNew.objects, 2)
@@ -320,7 +308,7 @@ for (const scenario of ["message", "batch"] as const) {
     try {
       const env = {
         PACK_DIR: packed(),
-        XDG_DATA_HOME: join(temp.directory, "data"),
+        REPLAY_DATA_HOME: join(temp.directory, "data"),
         STATE_PATH: join(temp.directory, "state.json"),
         PLAN_PATH: join(temp.directory, "plan.json"),
         RESULT_PATH: join(temp.directory, "result.json"),

@@ -1,6 +1,7 @@
 {
   "$comment": "Synthetic-only provider double data. Models, providers, prices, account balances, key metadata, presets and batches are invented and no live provider response, real account or credential appears here.",
   "provenance": "synthetic",
+  "version": 1,
   "accounts": {
     "work": {
       "total_credits": 20,
@@ -139,13 +140,62 @@
         "data": {
           "id": "gen-synthetic-image-1",
           "generation_id": "gen-synthetic-image-1",
-          "total_cost": 0.04
+          "total_cost": "0.040000"
+        }
+      },
+      "generate-speech": {
+        "data": {
+          "id": "gen-synthetic-speech-1",
+          "generation_id": "gen-synthetic-speech-1",
+          "total_cost": "0.021000"
+        }
+      },
+      "generate-video": {
+        "data": {
+          "job_id": "job-synthetic-video-1",
+          "generation_id": "gen-synthetic-video-1",
+          "status": "pending",
+          "total_cost": "0.350000"
+        }
+      },
+      "transcribe-audio": {
+        "data": {
+          "id": "gen-synthetic-transcription-1",
+          "generation_id": "gen-synthetic-transcription-1",
+          "text": "A short synthetic transcript.",
+          "total_cost": "0.006000"
+        }
+      },
+      "send-message": {
+        "text": "Synthetic reply.",
+        "data": {
+          "id": "gen-synthetic-message-1",
+          "generation_id": "gen-synthetic-message-1",
+          "total_cost": "0.000750"
+        }
+      },
+      "send-batch": {
+        "data": {
+          "id": "batch-synthetic-1",
+          "batch_id": "batch-synthetic-1",
+          "status": "validating",
+          "total_cost": "0.012000"
+        }
+      },
+      "send-decision": {
+        "data": {
+          "id": "gen-synthetic-decision-1",
+          "generation_id": "gen-synthetic-decision-1",
+          "answers": {
+            "ship": true
+          },
+          "total_cost": "0.009000"
         }
       },
       "get-generation": {
         "data": {
           "id": "gen-synthetic-image-1",
-          "total_cost": 0.04,
+          "total_cost": "0.040000",
           "provider_name": "harbour-cheap"
         }
       }
@@ -155,13 +205,13 @@
         "data": {
           "id": "gen-synthetic-personal-1",
           "generation_id": "gen-synthetic-personal-1",
-          "total_cost": 0.04
+          "total_cost": "0.040000"
         }
       },
       "get-generation": {
         "data": {
           "id": "gen-synthetic-personal-1",
-          "total_cost": 0.04,
+          "total_cost": "0.040000",
           "provider_name": "harbour-fast"
         }
       }

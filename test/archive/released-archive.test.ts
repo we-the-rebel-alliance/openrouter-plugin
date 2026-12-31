@@ -4,7 +4,7 @@
  * It is not part of the default paid-release suite: run it explicitly with the downloaded release tarball.
  *
  *   OPENROUTER_RELEASE_ARCHIVE=/path/to/we-the-rebel-alliance-openrouter-plugin-0.0.11.tgz \
- *     /tmp/opencode/sw1230/check --ports node --test test/release/released-archive.test.ts
+ *     /tmp/opencode/sw1230/check --ports node --test test/archive/released-archive.test.ts
  *
  * The recipe refuses to run when the archive is absent or its SHA-256 differs from the pinned public v0.0.11
  * checksum. It extracts the archive to an isolated temporary directory and runs the same counted deterministic
@@ -192,6 +192,15 @@ for (const scenario of ["message", "batch"] as const) {
       }
       const first = runWorker({ ...env, PHASE: "accept-and-exit" })
       assert.equal(first.status, 73, `${first.stdout}\n${first.stderr}`)
+      const accepted = JSON.parse(readFileSync(env.STATE_PATH, "utf8")) as {
+        readonly submissions: Record<string, number>
+        readonly chargesMicros: Record<string, number>
+        readonly objects: Record<string, readonly Record<string, unknown>[]>
+      }
+      const key = `work:${method.tool}`
+      assert.equal(accepted.submissions[key], 1)
+      assert.equal(accepted.chargesMicros[key], expectedCost(method))
+      assert.equal(accepted.objects[key]?.[0]?.[method.idKey], expectedID(method), "the independently counted provider state keeps the accepted original id")
       const second = runWorker({ ...env, PHASE: "replay-after-crash" })
       assert.equal(second.status, 0, `${second.stdout}\n${second.stderr}`)
       const crashed = JSON.parse(readFileSync(env.RESULT_PATH, "utf8")) as {
@@ -200,6 +209,7 @@ for (const scenario of ["message", "batch"] as const) {
         readonly beforeNew: { readonly submissions: number; readonly chargesMicros: number; readonly objects: number }
         readonly fresh: { readonly output: Record<string, unknown> }
         readonly afterNew: { readonly submissions: number; readonly chargesMicros: number; readonly objects: number }
+        readonly state: { readonly objects: Record<string, readonly Record<string, unknown>[]> }
       }
       assert.equal(crashed.replayCode, "PLAN_USED")
       assert.match(crashed.replayMessage, /uncertain|do not retry/i)
@@ -208,6 +218,7 @@ for (const scenario of ["message", "batch"] as const) {
       assert.equal(crashed.beforeNew.objects, 1)
       assert.equal(crashed.fresh.output[method.idKey], expectedID(method, 2))
       assert.notEqual(crashed.fresh.output[method.idKey], expectedID(method))
+      assert.equal(crashed.state.objects[key]?.[0]?.[method.idKey], expectedID(method), "the original accepted object remains persisted after restart")
       assert.equal(crashed.afterNew.submissions, 2)
       assert.equal(crashed.afterNew.chargesMicros, expectedCost(method) * 2)
       assert.equal(crashed.afterNew.objects, 2)
@@ -232,6 +243,7 @@ for (const scenario of ["message", "batch"] as const) {
         }
         assert.deepEqual(replayed.replayed, replayed.committed)
         assert.equal(replayed.committed.output[method.idKey], expectedID(method))
+        assert.equal(replayed.replayed.output[method.idKey], expectedID(method), "a completed plan replay returns the caller-visible existing id")
         assert.equal(replayed.before.submissions, 1)
         assert.equal(replayed.before.chargesMicros, expectedCost(method))
         assert.equal(replayed.before.objects, 1)

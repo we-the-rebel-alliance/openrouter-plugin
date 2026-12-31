@@ -277,6 +277,7 @@ for (const scenario of ["message", "batch"] as const) {
       assert.equal(acceptedState.submissions[key], 1)
       assert.equal(acceptedState.chargesMicros[key], expectedCost(method))
       assert.equal(acceptedState.objects[key]?.length, 1)
+      assert.equal(acceptedState.objects[key]?.[0]?.[method.idKey], expectedID(method), "the independently counted provider state keeps the accepted original id")
       assert.equal(existsSync(join(env.REPLAY_DATA_HOME, "opencode", "plugin-data", "openrouter", "execution.sqlite")), true)
 
       const second = runWorker({ ...env, PHASE: "replay-after-crash" })
@@ -287,6 +288,7 @@ for (const scenario of ["message", "batch"] as const) {
         readonly beforeNew: { readonly requests: number; readonly submissions: number; readonly chargesMicros: number; readonly objects: number }
         readonly fresh: { readonly output: Record<string, unknown> }
         readonly afterNew: { readonly requests: number; readonly submissions: number; readonly chargesMicros: number; readonly objects: number }
+        readonly state: { readonly objects: Record<string, readonly Record<string, unknown>[]> }
       }
       assert.equal(result.replayCode, "PLAN_USED")
       assert.match(result.replayMessage, /uncertain|do not retry/i)
@@ -295,6 +297,7 @@ for (const scenario of ["message", "batch"] as const) {
       assert.equal(result.beforeNew.objects, 1)
       assert.equal(result.fresh.output[method.idKey], expectedID(method, 2))
       assert.notEqual(result.fresh.output[method.idKey], expectedID(method))
+      assert.equal(result.state.objects[key]?.[0]?.[method.idKey], expectedID(method), "the original accepted object remains persisted after restart")
       assert.equal(result.afterNew.submissions, 2)
       assert.equal(result.afterNew.chargesMicros, expectedCost(method) * 2)
       assert.equal(result.afterNew.objects, 2)
@@ -325,12 +328,14 @@ for (const scenario of ["message", "batch"] as const) {
         readonly after: { readonly requests: number; readonly submissions: number; readonly chargesMicros: number; readonly objects: number }
       }
       assert.deepEqual(result.replayed, result.committed)
+      const committedOutput = result.committed.output as Record<string, unknown>
+      const replayedOutput = result.replayed.output as Record<string, unknown>
+      assert.equal(committedOutput[method.idKey], expectedID(method))
+      assert.equal(replayedOutput[method.idKey], expectedID(method), "a completed plan replay returns the caller-visible existing id")
       assert.equal(result.before.submissions, 1)
       assert.equal(result.before.chargesMicros, expectedCost(method))
       assert.equal(result.before.objects, 1)
       assert.deepEqual(result.after, result.before)
-      const committedOutput = result.committed.output as Record<string, unknown>
-      assert.equal(committedOutput[method.idKey], expectedID(method))
     } finally {
       temp.cleanup()
     }

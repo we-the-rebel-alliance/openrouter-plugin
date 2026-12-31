@@ -27,8 +27,8 @@ through the shared MCP guard.
 deterministic model, endpoint and price comparison; per-alias private credit snapshots with no undeclared filter; one
 approved bounded paid image operation counted once through a synthetic host-owned transport double; a denied commit
 with no provider effect and a final refusal; a paid failure proven before dispatch that reports no charge; and an
-ambiguous post-dispatch failure that keeps the uncertain outcome, refuses a duplicate replay and recovers through
-`get-generation`. `test/unit/sources.test.ts` proves the five added free snapshot reads map their tools to bounded 64 KB
+ambiguous post-dispatch failure that keeps the uncertain outcome, refuses a duplicate replay and checks an explicit
+`get-generation` lookup with a fixture-provided id. `test/unit/sources.test.ts` proves the five added free snapshot reads map their tools to bounded 64 KB
 tables or lists, cut a large catalogue honestly with `truncated`, `rowCount` and a `notice`, and never copy a key secret
 or hash. `test/unit/actions.test.ts` proves each preview discloses its exact request, target, private payload fields,
 routing, request bound (or length unknown for `audio_url` transcription and unbounded batches) and unresolved price
@@ -75,18 +75,21 @@ For each method, planning and a declined commit make zero provider requests, cre
 charges. An approved commit makes one submission, one object and one charge, and its `output.usage.usd_micros` equals
 that charge. Replaying a completed `planId` returns the first result without another request, submission, object or
 charge. An ambiguous dropped reply keeps one accepted submission, object and charge, returns `UNAVAILABLE` without
-disclosing an id, and refuses the same `planId` with `PLAN_USED` and explicit uncertainty. The stand-in's accepted object
-is only test observation; the test does not read it back as caller-accessible recovery. A new approved operation gets a
-distinct plan and a distinct deterministic id.
+disclosing an id, and refuses the same `planId` with `PLAN_USED` and explicit uncertainty. No caller-visible id can be
+recovered from the plugin's own response: the persisted original id is checked only as an external observer of the
+independently counted provider state, and the test does not read that state back as caller-accessible recovery. A new
+approved operation gets a distinct plan and a distinct deterministic id.
 
 A permission revoked after a preview is refused before dispatch with zero billable calls.
 
 For a message and a batch, a child process accepts the request, writes the counted state and exits before the reply,
 then a fresh process restarts from the same SQLite journal and the explicit isolated test data root shared by the named
 workers. Replaying the original `planId` answers `PLAN_USED` with explicit uncertainty, the journal has no replacement
-submission, and a new approved operation is distinct. A completed message or batch replays its stored result or batch id
-after a clean restart with one submission and one charge. An over-budget preview (batch or audio) and an expired plan
-are refused before dispatch with zero provider requests, objects or charges.
+submission, and a new approved operation is distinct. The persisted original result or batch id is asserted from the
+independently counted provider state as an external observer; it is not returned to the caller by an uncertain replay.
+A completed message or batch replays its caller-visible stored result or batch id after a clean restart with one
+submission and one charge. An over-budget preview (batch or audio) and an expired plan are refused before dispatch with
+zero provider requests, objects or charges.
 
 Independent existing evidence maps to the same probes:
 
@@ -95,7 +98,7 @@ Independent existing evidence maps to the same probes:
 | Planning calls nothing | `test/unit/actions.test.ts` preview disclosure test; `test/unit/packed-release.test.ts`; `test/host/parity.test.ts` |
 | Declining reaches no provider | `test/unit/synthetic-provider.test.ts` denied commit test; `test/unit/packed-release.test.ts`; `test/host/parity.test.ts`; `test/unit/policy.test.ts` |
 | Approved commit once and replay | `test/unit/actions.test.ts` exact vendor input and register `act()` replay; `test/unit/synthetic-provider.test.ts`; `test/fixture/fixture.test.ts` grant replay cases |
-| Dropped reply and uncertainty | `test/unit/synthetic-provider.test.ts` ambiguous paid failure and explicit test-id lookup; `test/unit/packed-release.test.ts` all seven preserve uncertainty and message/batch restart |
+| Dropped reply and uncertainty | `test/unit/synthetic-provider.test.ts` ambiguous paid failure and explicit test-id lookup; `test/unit/packed-release.test.ts` all seven preserve uncertainty, external-observer persisted identity and message/batch restart |
 | Measured cost accounting | `test/unit/actions.test.ts` measured and omitted usage; `test/unit/packed-release.test.ts`; `test/fixture/fixture.test.ts` recorded usage |
 | Over-limit, revoked or invalid plan | `test/unit/actions.test.ts` request budget, changed request or bound and signed-grant unknown-price refusal; `test/unit/packed-release.test.ts` over-budget, expired and revoked permission plan; `test/unit/synthetic-provider.test.ts` `PLAN_USED` duplicate |
 | Packed artifact | `test/pack/pack.test.ts` tarball contents and `./server` install; `test/unit/packed-release.test.ts` current HEAD tarball and real-host load; `test/archive/released-archive.test.ts` pinned v0.0.11 archive recipe run separately; `test/host/parity.test.ts` real host plans and denies |
@@ -108,10 +111,11 @@ Remaining release limitations:
   `test/unit/packed-release.test.ts` and `test/host/parity.test.ts`, not by changing a gate or workflow.
 - No live OpenRouter account, MCP server or paid provider operation is used. Every model, provider, id, cost and job is
   invented synthetic fixture data, so live provider behaviour, live pricing and final account billing are not claimed.
-- A dropped reply or uncertain outcome is not reconciled automatically. Replay answers `PLAN_USED` with explicit
-  uncertainty and an id the caller never received is not invented or read from test state; the caller must reconcile
-  through `get-generation`, `get-batch` or `get-video` using an id from its own records or provider state before a new
-  plan. Only a completed plan replays its stored result automatically.
+- A dropped reply or uncertain outcome is not reconciled automatically, and no caller-visible id can be recovered from
+  the plugin's own response. Replay answers `PLAN_USED` with explicit uncertainty and returns no result or batch id; the
+  accepted original id survives only in persisted provider state checked by an external observer. A caller must
+  reconcile through `get-generation`, `get-batch` or `get-video` using an id from its own records or provider state
+  before a new plan. Only a completed plan replay returns its stored result automatically.
 - On stock OpenCode 2.6.7 there is no pricing or key-limit pre-read and no local USD ceiling. The tests exercise the
   declared request bound, plan expiry and journal replay safety, not OpenRouter's provider-side key spend limit.
 - Fixture version 1 stores paid outputs for the `work` alias. The seven release probes run as `work`; the `personal`

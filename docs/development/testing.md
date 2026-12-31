@@ -23,12 +23,12 @@ prompting for mutating and undeclared calls, `read-only` denying them, no stale 
 `effect: "deny"` and explicit user OpenCode rules always applying, and an undeclared tool following the access level
 through the shared MCP guard.
 
-`test/unit/synthetic-provider.test.ts` drives the fake OpenCode MCP boundary with `fixtures/beta/fake-provider.json`:
+`test/unit/synthetic-provider.test.ts` drives the fake OpenCode MCP boundary with `fixtures/beta/fake-provider.json` (fixture version 1, provenance `synthetic`):
 deterministic model, endpoint and price comparison; per-alias private credit snapshots with no undeclared filter; one
 approved bounded paid image operation counted once through a synthetic host-owned transport double; a denied commit
 with no provider effect and a final refusal; a paid failure proven before dispatch that reports no charge; and an
-ambiguous post-dispatch failure that keeps the uncertain outcome, refuses a duplicate replay and recovers through
-`get-generation`. `test/unit/sources.test.ts` proves the five added free snapshot reads map their tools to bounded 64 KB
+ambiguous post-dispatch failure that keeps the uncertain outcome, refuses a duplicate replay and checks an explicit
+`get-generation` lookup with a fixture-provided id. `test/unit/sources.test.ts` proves the five added free snapshot reads map their tools to bounded 64 KB
 tables or lists, cut a large catalogue honestly with `truncated`, `rowCount` and a `notice`, and never copy a key secret
 or hash. `test/unit/actions.test.ts` proves each preview discloses its exact request, target, private payload fields,
 routing, request bound (or length unknown for `audio_url` transcription and unbounded batches) and unresolved price
@@ -42,6 +42,84 @@ guard asks on a direct raw call under `ask-changes` and allows it under `all`. `
 the MCP server config and never into registration metadata. `test/unit/presentation-screens.test.ts` renders the neutral
 and alternate-brand screen cases from `fixtures/beta/screens.json`, including requested versus verified scopes and the
 wrong-account observation. All fixtures are synthetic and use no live provider, credential or real account.
+
+## Release replay evidence
+
+`test/unit/packed-release.test.ts` packs the current HEAD, extracts the tarball and loads its `dist/index.js` through
+`Plugin.define` with a counted deterministic provider double. The same test also loads the extracted package on the real
+OpenCode 2.6.7 host. The double uses `fixtures/beta/fake-provider.json` version 1 with provenance `synthetic`; no
+network, live provider, credential, paid call or real account is involved. It counts every request, every logical paid
+submission, one simulated charge in whole microdollars and one generated object per accepted submission. The default
+suite does not claim the packed HEAD bytes are the v0.0.11 release.
+
+The public v0.0.11 release archive is verified separately with the fail-closed recipe in
+`test/archive/released-archive.test.ts`, run with `OPENROUTER_RELEASE_ARCHIVE` pointing at the downloaded release
+tarball. The recipe refuses to run when the archive is absent or its SHA-256 differs from the pinned
+`2264a2df3e8f7efba3ab8965d8113a51d21516be09be193c0b301744f2d17036`; it extracts to an isolated temporary root, checks
+the extracted `dist/index.js` SHA-256 `c5c56fd989f640b186eb9fdbac87fc20d254b16b959cf79760c62afc26cea567`, package
+version `0.0.11` and 13 packaged files, then runs the same seven probes, message and batch restart probes, and the real
+2.6.7 host load separately. The observed counts for one run on 30 December 2026 on the HEAD packed tarball, and repeated
+on the verified v0.0.11 archive, are:
+
+| Commit | Plan requests | Decline requests | Approved submissions | Approved charge (microdollars) | Approved objects | Replay or ambiguous replay delta |
+|---|---|---|---|---|---|---|
+| `commit_image` | 0 | 0 | 1 | 40000 | 1 | 0 |
+| `commit_speech` | 0 | 0 | 1 | 21000 | 1 | 0 |
+| `commit_video` | 0 | 0 | 1 | 350000 | 1 | 0 |
+| `commit_transcription` | 0 | 0 | 1 | 6000 | 1 | 0 |
+| `commit_message` | 0 | 0 | 1 | 750 | 1 | 0 |
+| `commit_batch` | 0 | 0 | 1 | 12000 | 1 | 0 |
+| `commit_decision` | 0 | 0 | 1 | 9000 | 1 | 0 |
+
+For each method, planning and a declined commit make zero provider requests, create zero objects and record zero
+charges. An approved commit makes one submission, one object and one charge, and its `output.usage.usd_micros` equals
+that charge. Replaying a completed `planId` returns the first result without another request, submission, object or
+charge. An ambiguous dropped reply keeps one accepted submission, object and charge, returns `UNAVAILABLE` without
+disclosing an id, and refuses the same `planId` with `PLAN_USED` and explicit uncertainty. No caller-visible id can be
+recovered from the plugin's own response: the persisted original id is checked only as an external observer of the
+independently counted provider state, and the test does not read that state back as caller-accessible recovery. A new
+approved operation gets a distinct plan and a distinct deterministic id.
+
+A permission revoked after a preview is refused before dispatch with zero billable calls.
+
+For a message and a batch, a child process accepts the request, writes the counted state and exits before the reply,
+then a fresh process restarts from the same SQLite journal and the explicit isolated test data root shared by the named
+workers. Replaying the original `planId` answers `PLAN_USED` with explicit uncertainty, the journal has no replacement
+submission, and a new approved operation is distinct. The persisted original result or batch id is asserted from the
+independently counted provider state as an external observer; it is not returned to the caller by an uncertain replay.
+A completed message or batch replays its caller-visible stored result or batch id after a clean restart with one
+submission and one charge. An over-budget preview (batch or audio) and an expired plan are refused before dispatch with
+zero provider requests, objects or charges.
+
+Independent existing evidence maps to the same probes:
+
+| Probe | Existing evidence |
+|---|---|
+| Planning calls nothing | `test/unit/actions.test.ts` preview disclosure test; `test/unit/packed-release.test.ts`; `test/host/parity.test.ts` |
+| Declining reaches no provider | `test/unit/synthetic-provider.test.ts` denied commit test; `test/unit/packed-release.test.ts`; `test/host/parity.test.ts`; `test/unit/policy.test.ts` |
+| Approved commit once and replay | `test/unit/actions.test.ts` exact vendor input and register `act()` replay; `test/unit/synthetic-provider.test.ts`; `test/fixture/fixture.test.ts` grant replay cases |
+| Dropped reply and uncertainty | `test/unit/synthetic-provider.test.ts` ambiguous paid failure and explicit test-id lookup; `test/unit/packed-release.test.ts` all seven preserve uncertainty, external-observer persisted identity and message/batch restart |
+| Measured cost accounting | `test/unit/actions.test.ts` measured and omitted usage; `test/unit/packed-release.test.ts`; `test/fixture/fixture.test.ts` recorded usage |
+| Over-limit, revoked or invalid plan | `test/unit/actions.test.ts` request budget, changed request or bound and signed-grant unknown-price refusal; `test/unit/packed-release.test.ts` over-budget, expired and revoked permission plan; `test/unit/synthetic-provider.test.ts` `PLAN_USED` duplicate |
+| Packed artifact | `test/pack/pack.test.ts` tarball contents and `./server` install; `test/unit/packed-release.test.ts` current HEAD tarball and real-host load; `test/archive/released-archive.test.ts` pinned v0.0.11 archive recipe run separately; `test/host/parity.test.ts` real host plans and denies |
+
+Remaining release limitations:
+
+- The release report's `T1.synthetic-fixture` and the seven `T1.replay-safe` entries stay unproven in the CLI
+  `plugin-kit check` report. The CLI cannot import a trusted `syntheticProviderFixture`, and its mock MCP backend is not
+  exposed through the plugin's `ctx.tool.list` boundary. These probes are proved separately by
+  `test/unit/packed-release.test.ts` and `test/host/parity.test.ts`, not by changing a gate or workflow.
+- No live OpenRouter account, MCP server or paid provider operation is used. Every model, provider, id, cost and job is
+  invented synthetic fixture data, so live provider behaviour, live pricing and final account billing are not claimed.
+- A dropped reply or uncertain outcome is not reconciled automatically, and no caller-visible id can be recovered from
+  the plugin's own response. Replay answers `PLAN_USED` with explicit uncertainty and returns no result or batch id; the
+  accepted original id survives only in persisted provider state checked by an external observer. A caller must
+  reconcile through `get-generation`, `get-batch` or `get-video` using an id from its own records or provider state
+  before a new plan. Only a completed plan replay returns its stored result automatically.
+- On stock OpenCode 2.6.7 there is no pricing or key-limit pre-read and no local USD ceiling. The tests exercise the
+  declared request bound, plan expiry and journal replay safety, not OpenRouter's provider-side key spend limit.
+- Fixture version 1 stores paid outputs for the `work` alias. The seven release probes run as `work`; the `personal`
+  alias has an image fixture only.
 
 ## Beta limits and joins
 

@@ -12,6 +12,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { createHost } from "@we-the-rebel-alliance/plugin-contract/kit"
+import { PROBE_INPUTS } from "../support/replay-inputs.ts"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
 
@@ -132,6 +133,21 @@ test("status, probe and both per-alias server entries answer on the real 2.6.7 h
     assert.equal(planned.output.target.account, "work")
     assert.deepEqual(planned.output.request, { model: "openai/gpt-5-mini", prompt: "A lighthouse." })
     assert.deepEqual([planned.output.spend_bound.unit, planned.output.spend_bound.max], ["images", 1])
+
+    // Every one of the seven plans works on the real host without a provider call, and every denied commit is refused
+    // before dispatch. The host has no live provider credential, so any provider fetch would appear in providerRefusals.
+    for (const [plan, input] of Object.entries(PROBE_INPUTS)) {
+      const commit = `commit_${plan.slice("plan_".length)}`
+      const planned = await host.call(plan, { account: "work", ...input })
+      assert.equal(planned.ok, true, `${plan}: ${JSON.stringify(planned)}`)
+      if (!planned.ok) continue
+      const planId = String((planned.output as { readonly planId?: unknown }).planId)
+      assert.match(planId, /^[A-Za-z0-9_-]{10,}$/, plan)
+      const denied = await host.call(commit, { planId }, { rules: [{ action: `openrouter.${commit}`, resource: "*", effect: "deny" }] })
+      assert.equal(denied.ok, false, commit)
+      if (!denied.ok) assert.equal(denied.code, "PERMISSION_DENIED", commit)
+    }
+    assert.deepEqual(host.providerRefusals, [], "planning and denied commits must make no provider request")
   } finally {
     await host.close()
     for (const key of environment) {

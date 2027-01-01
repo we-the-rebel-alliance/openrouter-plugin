@@ -1022,83 +1022,254 @@ function batchMessageListCheck(value: unknown, where: string, roles: readonly st
   return undefined
 }
 
-function optionalPositiveIntegerField(body: Record<string, unknown>, key: string, where: string): string | undefined {
-  if (!Object.hasOwn(body, key)) return undefined
-  return integerCheck(1)(body[key], `${where}.${key}`)
+function boundedNumberCheck(min: number, max: number): FieldCheck {
+  return (value, where) => {
+    if (typeof value !== "number" || !Number.isFinite(value)) return `${where} must be a finite number`
+    if (value < min || value > max) return `${where} must be between ${min} and ${max}`
+    return undefined
+  }
 }
 
-const BATCH_BODY_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
-  "/v1/chat/completions": new Set([
-    "messages",
-    "max_tokens",
-    "temperature",
-    "top_p",
-    "top_k",
-    "n",
-    "stream",
-    "stop",
-    "presence_penalty",
-    "frequency_penalty",
-    "logit_bias",
-    "user",
-    "seed",
-    "response_format",
-    "tools",
-    "tool_choice",
-    "parallel_tool_calls",
-    "reasoning_effort",
-    "service_tier",
-    "store",
-    "metadata",
-    "modalities",
-    "prediction",
-    "audio",
-    "stream_options",
-    "min_p",
-    "repetition_penalty"
-  ]),
-  "/v1/responses": new Set([
-    "input",
-    "instructions",
-    "max_output_tokens",
-    "temperature",
-    "top_p",
-    "top_k",
-    "tools",
-    "tool_choice",
-    "parallel_tool_calls",
-    "reasoning",
-    "text",
-    "truncation",
-    "user",
-    "metadata",
-    "store",
-    "stream",
-    "include",
-    "background",
-    "service_tier",
-    "previous_response_id",
-    "conversation",
-    "prompt_cache_key",
-    "safety_identifier"
-  ]),
-  "/v1/messages": new Set([
-    "messages",
-    "system",
-    "max_tokens",
-    "temperature",
-    "top_p",
-    "top_k",
-    "stop_sequences",
-    "stream",
-    "metadata",
-    "tools",
-    "tool_choice",
-    "thinking",
-    "service_tier"
-  ]),
-  "/v1/embeddings": new Set(["input", "dimensions", "encoding_format", "user"]),
-  "/v1/audio/speech": new Set(["input", "voice", "response_format", "speed", "instructions"])
+const stopCheck: FieldCheck = (value, where) => {
+  if (typeof value === "string") return singleLineCheck(1000)(value, where)
+  return stringArrayCheck(4, 1, 1000)(value, where)
+}
+
+const logitBiasCheck: FieldCheck = (value, where) => {
+  if (!isPlain(value)) return `${where} must be an object`
+  if (Object.keys(value).length > 100) return `${where} has more than 100 entries`
+  for (const [key, entry] of Object.entries(value)) {
+    if (!/^-?[0-9]+$/.test(key)) return `${where} token key ${JSON.stringify(key)} is not an integer`
+    const problem = boundedNumberCheck(-100, 100)(entry, `${where}.${key}`)
+    if (problem !== undefined) return problem
+  }
+  return undefined
+}
+
+const metadataCheck: FieldCheck = (value, where) => {
+  if (!isPlain(value)) return `${where} must be an object`
+  if (Object.keys(value).length > 16) return `${where} has more than 16 entries`
+  for (const [key, entry] of Object.entries(value)) {
+    if (key.length === 0 || key.length > 64) return `${where} key ${JSON.stringify(key)} must be 1 to 64 characters`
+    if (typeof entry !== "string" || entry.length > 512) return `${where}.${key} must be a string of at most 512 characters`
+  }
+  return undefined
+}
+
+const plainObjectCheck: FieldCheck = (value, where) => (isPlain(value) ? undefined : `${where} must be an object`)
+
+const toolsCheck: FieldCheck = (value, where) => {
+  if (!Array.isArray(value)) return `${where} must be an array of tool objects`
+  if (value.length === 0) return `${where} needs at least one tool`
+  if (value.length > 128) return `${where} has more than 128 tools`
+  for (const [index, entry] of value.entries()) {
+    if (!isPlain(entry)) return `${where}[${index}] must be a tool object`
+    const hasType = typeof entry["type"] === "string" && entry["type"].trim() !== ""
+    const hasName = typeof entry["name"] === "string" && entry["name"].trim() !== ""
+    if (!hasType && !hasName) return `${where}[${index}] must declare a type or name`
+    if (hasType && entry["type"] === "function") {
+      const fn = entry["function"]
+      if (!isPlain(fn) || typeof fn["name"] !== "string" || fn["name"].trim() === "") {
+        return `${where}[${index}].function must be an object with a non-empty name`
+      }
+    }
+  }
+  return undefined
+}
+
+const toolChoiceCheck: FieldCheck = (value, where) => {
+  if (typeof value === "string") return stringCheck({ enumValues: ["none", "auto", "required", "any", "tool"] })(value, where)
+  if (!isPlain(value)) return `${where} must be a tool choice string or object`
+  if (typeof value["type"] !== "string" || value["type"].trim() === "") return `${where}.type must be a non-empty string`
+  return undefined
+}
+
+const responseFormatCheck: FieldCheck = (value, where) => {
+  if (!isPlain(value)) return `${where} must be an object`
+  if (typeof value["type"] !== "string" || !["text", "json_object", "json_schema"].includes(value["type"])) {
+    return `${where}.type must be text, json_object or json_schema`
+  }
+  for (const key of Object.keys(value)) {
+    if (key !== "type" && key !== "json_schema") return `${where}.${key} is not a declared response_format field`
+  }
+  if (value["type"] === "json_schema" && !isPlain(value["json_schema"])) return `${where}.json_schema must be an object`
+  return undefined
+}
+
+const streamOptionsCheck: FieldCheck = (value, where) => {
+  if (!isPlain(value)) return `${where} must be an object`
+  for (const key of Object.keys(value)) {
+    if (key !== "include_usage") return `${where}.${key} is not a declared stream option`
+  }
+  if (Object.hasOwn(value, "include_usage")) return booleanCheck(value["include_usage"], `${where}.include_usage`)
+  return undefined
+}
+
+const modalitiesCheck: FieldCheck = (value, where) => {
+  const problem = stringArrayCheck(3, 1, 20)(value, where)
+  if (problem !== undefined) return problem
+  for (const [index, entry] of (value as string[]).entries()) {
+    if (!["text", "audio"].includes(entry)) return `${where}[${index}] must be text or audio`
+  }
+  return undefined
+}
+
+const predictionCheck: FieldCheck = (value, where) => {
+  if (!isPlain(value)) return `${where} must be an object`
+  for (const key of Object.keys(value)) {
+    if (key !== "type" && key !== "content") return `${where}.${key} is not a declared prediction field`
+  }
+  if (typeof value["type"] !== "string" || value["type"].trim() === "") return `${where}.type must be a non-empty string`
+  if (typeof value["content"] !== "string" || value["content"].trim() === "") return `${where}.content must be non-empty text`
+  return undefined
+}
+
+const audioOutputCheck: FieldCheck = (value, where) => {
+  if (!isPlain(value)) return `${where} must be an object`
+  for (const key of Object.keys(value)) {
+    if (key !== "voice" && key !== "format") return `${where}.${key} is not a declared audio output field`
+  }
+  if (Object.hasOwn(value, "voice")) {
+    const voice = singleLineCheck(200)(value["voice"], `${where}.voice`)
+    if (voice !== undefined) return voice
+  }
+  if (Object.hasOwn(value, "format")) {
+    const format = stringCheck({ enumValues: ["wav", "mp3", "flac", "opus", "aac", "pcm"] })(value["format"], `${where}.format`)
+    if (format !== undefined) return format
+  }
+  return undefined
+}
+
+const reasoningCheck: FieldCheck = (value, where) => {
+  if (!isPlain(value)) return `${where} must be an object`
+  for (const key of Object.keys(value)) {
+    if (key !== "effort" && key !== "summary") return `${where}.${key} is not a declared reasoning field`
+  }
+  if (Object.hasOwn(value, "effort")) {
+    const effort = stringCheck({ enumValues: ["max", "xhigh", "high", "medium", "low", "minimal", "none"] })(value["effort"], `${where}.effort`)
+    if (effort !== undefined) return effort
+  }
+  if (Object.hasOwn(value, "summary")) {
+    const summary = stringCheck({ enumValues: ["auto", "concise", "detailed"] })(value["summary"], `${where}.summary`)
+    if (summary !== undefined) return summary
+  }
+  return undefined
+}
+
+const thinkingCheck: FieldCheck = (value, where) => {
+  if (!isPlain(value)) return `${where} must be an object`
+  for (const key of Object.keys(value)) {
+    if (key !== "type" && key !== "budget_tokens") return `${where}.${key} is not a declared thinking field`
+  }
+  if (typeof value["type"] !== "string" || !["enabled", "disabled", "auto"].includes(value["type"])) {
+    return `${where}.type must be enabled, disabled or auto`
+  }
+  if (Object.hasOwn(value, "budget_tokens")) {
+    const budget = integerCheck(1)(value["budget_tokens"], `${where}.budget_tokens`)
+    if (budget !== undefined) return budget
+  }
+  return undefined
+}
+
+const conversationCheck: FieldCheck = (value, where) => {
+  if (typeof value === "string") return singleLineCheck(200)(value, where)
+  return plainObjectCheck(value, where)
+}
+
+const openRouterSpeechFormats = ["mp3", "opus", "aac", "flac", "wav", "pcm"] as const
+
+const BATCH_BODY_RULES: Readonly<Record<string, Readonly<Record<string, FieldCheck>>>> = {
+  "/v1/chat/completions": {
+    messages: (value, where) => batchMessageListCheck(value, where, ["system", "user", "assistant"]),
+    max_tokens: integerCheck(1),
+    temperature: boundedNumberCheck(0, 2),
+    top_p: boundedNumberCheck(0, 1),
+    top_k: integerCheck(0),
+    n: integerCheck(1),
+    stream: booleanCheck,
+    stop: stopCheck,
+    presence_penalty: boundedNumberCheck(-2, 2),
+    frequency_penalty: boundedNumberCheck(-2, 2),
+    logit_bias: logitBiasCheck,
+    user: singleLineCheck(200),
+    seed: integerCheck(),
+    response_format: responseFormatCheck,
+    tools: toolsCheck,
+    tool_choice: toolChoiceCheck,
+    parallel_tool_calls: booleanCheck,
+    reasoning_effort: stringCheck({ enumValues: ["max", "xhigh", "high", "medium", "low", "minimal", "none"] }),
+    service_tier: stringCheck({ enumValues: ["auto", "default", "flex", "priority"] }),
+    store: booleanCheck,
+    metadata: metadataCheck,
+    modalities: modalitiesCheck,
+    prediction: predictionCheck,
+    audio: audioOutputCheck,
+    stream_options: streamOptionsCheck,
+    min_p: boundedNumberCheck(0, 1),
+    repetition_penalty: boundedNumberCheck(0, 2)
+  },
+  "/v1/responses": {
+    input: (value, where) =>
+      typeof value === "string" ? proseCheck(32000)(value, where) : batchMessageListCheck(value, where, ["system", "user", "assistant"]),
+    instructions: proseCheck(32000),
+    max_output_tokens: integerCheck(1),
+    temperature: boundedNumberCheck(0, 2),
+    top_p: boundedNumberCheck(0, 1),
+    top_k: integerCheck(0),
+    tools: toolsCheck,
+    tool_choice: toolChoiceCheck,
+    parallel_tool_calls: booleanCheck,
+    reasoning: reasoningCheck,
+    text: plainObjectCheck,
+    truncation: stringCheck({ enumValues: ["auto", "disabled"] }),
+    user: singleLineCheck(200),
+    metadata: metadataCheck,
+    store: booleanCheck,
+    stream: booleanCheck,
+    include: stringArrayCheck(20, 1, 100),
+    background: booleanCheck,
+    service_tier: stringCheck({ enumValues: ["auto", "default", "flex", "priority"] }),
+    previous_response_id: singleLineCheck(200),
+    conversation: conversationCheck,
+    prompt_cache_key: singleLineCheck(200),
+    safety_identifier: singleLineCheck(200)
+  },
+  "/v1/messages": {
+    messages: (value, where) => batchMessageListCheck(value, where, ["user", "assistant"]),
+    system: proseCheck(16000),
+    max_tokens: integerCheck(1),
+    temperature: boundedNumberCheck(0, 2),
+    top_p: boundedNumberCheck(0, 1),
+    top_k: integerCheck(0),
+    stop_sequences: stringArrayCheck(32, 1, 1000),
+    stream: booleanCheck,
+    metadata: metadataCheck,
+    tools: toolsCheck,
+    tool_choice: toolChoiceCheck,
+    thinking: thinkingCheck,
+    service_tier: stringCheck({ enumValues: ["auto", "standard_only"] })
+  },
+  "/v1/embeddings": {
+    input: (value, where) => {
+      if (typeof value === "string") return proseCheck(32000)(value, where)
+      if (!Array.isArray(value) || value.length === 0) return `${where} must be a non-empty string or list`
+      for (const [index, entry] of value.entries()) {
+        const problem = proseCheck(32000)(entry, `${where}[${index}]`)
+        if (problem !== undefined) return problem
+      }
+      return undefined
+    },
+    dimensions: integerCheck(1),
+    encoding_format: stringCheck({ enumValues: ["float", "base64"] }),
+    user: singleLineCheck(200)
+  },
+  "/v1/audio/speech": {
+    input: proseCheck(4000),
+    voice: singleLineCheck(200),
+    response_format: stringCheck({ enumValues: openRouterSpeechFormats }),
+    speed: boundedNumberCheck(0.25, 4),
+    instructions: proseCheck(4000)
+  }
 }
 
 function batchBodyCheck(endpoint: string, body: unknown, where: string): string | undefined {
@@ -1106,82 +1277,33 @@ function batchBodyCheck(endpoint: string, body: unknown, where: string): string 
   for (const key of BATCH_BODY_OVERRIDES) {
     if (Object.hasOwn(body, key)) return `${where} must not carry ${key}`
   }
-  const allowed = BATCH_BODY_FIELDS[endpoint]
-  if (allowed !== undefined) {
-    for (const key of Object.keys(body)) {
-      if (!allowed.has(key)) return `${where}.${key} is not a declared batch body field for ${endpoint}`
-    }
+  if (endpoint === "/v1/responses" && Object.hasOwn(body, "max_tokens")) {
+    return `${where} must use max_output_tokens for /v1/responses`
   }
-  switch (endpoint) {
-    case "/v1/chat/completions": {
-      if (!Object.hasOwn(body, "messages")) return `${where}.messages is required for /v1/chat/completions`
-      const messages = batchMessageListCheck(body["messages"], `${where}.messages`, ["system", "user", "assistant"])
-      if (messages !== undefined) return messages
-      const tokens = optionalPositiveIntegerField(body, "max_tokens", where)
-      if (tokens !== undefined) return tokens
-      if (Object.hasOwn(body, "temperature") && (typeof body["temperature"] !== "number" || !Number.isFinite(body["temperature"]))) {
-        return `${where}.temperature must be a finite number`
-      }
-      if (Object.hasOwn(body, "stream") && typeof body["stream"] !== "boolean") return `${where}.stream must be a boolean`
-      return undefined
-    }
-    case "/v1/responses": {
-      if (Object.hasOwn(body, "max_tokens")) return `${where} must use max_output_tokens for /v1/responses`
-      if (!Object.hasOwn(body, "input")) return `${where}.input is required for /v1/responses`
-      const input = body["input"]
-      const problem =
-        typeof input === "string"
-          ? proseCheck(32000)(input, `${where}.input`)
-          : batchMessageListCheck(input, `${where}.input`, ["system", "user", "assistant"])
-      if (problem !== undefined) return problem
-      return optionalPositiveIntegerField(body, "max_output_tokens", where)
-    }
-    case "/v1/messages": {
-      if (!Object.hasOwn(body, "messages")) return `${where}.messages is required for /v1/messages`
-      const messages = batchMessageListCheck(body["messages"], `${where}.messages`, ["user", "assistant"])
-      if (messages !== undefined) return messages
-      if (Object.hasOwn(body, "system")) {
-        const system = proseCheck(16000)(body["system"], `${where}.system`)
-        if (system !== undefined) return system
-      }
-      return optionalPositiveIntegerField(body, "max_tokens", where)
-    }
-    case "/v1/embeddings": {
-      if (!Object.hasOwn(body, "input")) return `${where}.input is required for /v1/embeddings`
-      const input = body["input"]
-      if (typeof input === "string") {
-        const problem = proseCheck(32000)(input, `${where}.input`)
-        if (problem !== undefined) return problem
-      } else if (!Array.isArray(input) || input.length === 0) {
-        return `${where}.input must be a non-empty string or list for /v1/embeddings`
-      } else {
-        for (const [index, entry] of input.entries()) {
-          const problem = proseCheck(32000)(entry, `${where}.input[${index}]`)
-          if (problem !== undefined) return problem
-        }
-      }
-      return optionalPositiveIntegerField(body, "dimensions", where)
-    }
-    case "/v1/audio/speech": {
-      if (!Object.hasOwn(body, "input")) return `${where}.input is required for /v1/audio/speech`
-      if (!Object.hasOwn(body, "voice")) return `${where}.voice is required for /v1/audio/speech`
-      const input = proseCheck(4000)(body["input"], `${where}.input`)
-      if (input !== undefined) return input
-      const voice = singleLineCheck(200)(body["voice"], `${where}.voice`)
-      if (voice !== undefined) return voice
-      if (Object.hasOwn(body, "response_format")) {
-        const format = stringCheck({ enumValues: SPEECH_FORMATS })(body["response_format"], `${where}.response_format`)
-        if (format !== undefined) return format
-      }
-      if (Object.hasOwn(body, "speed")) {
-        const speed = numberCheck()(body["speed"], `${where}.speed`)
-        if (speed !== undefined) return speed
-      }
-      return undefined
-    }
-    default:
-      return undefined
+  const rules = BATCH_BODY_RULES[endpoint]
+  if (rules === undefined) return `${where} has an undeclared endpoint ${JSON.stringify(endpoint)}`
+  for (const [key, value] of Object.entries(body)) {
+    const check = rules[key]
+    if (check === undefined) return `${where}.${key} is not a declared batch body field for ${endpoint}`
+    const problem = check(value, `${where}.${key}`)
+    if (problem !== undefined) return problem
   }
+  if (endpoint === "/v1/chat/completions" && !Object.hasOwn(body, "messages")) {
+    return `${where}.messages is required for /v1/chat/completions`
+  }
+  if (endpoint === "/v1/responses" && !Object.hasOwn(body, "input")) {
+    return `${where}.input is required for /v1/responses`
+  }
+  if (endpoint === "/v1/messages" && !Object.hasOwn(body, "messages")) {
+    return `${where}.messages is required for /v1/messages`
+  }
+  if (endpoint === "/v1/embeddings" && !Object.hasOwn(body, "input")) {
+    return `${where}.input is required for /v1/embeddings`
+  }
+  if (endpoint === "/v1/audio/speech" && (!Object.hasOwn(body, "input") || !Object.hasOwn(body, "voice"))) {
+    return `${where}.input and voice are required for /v1/audio/speech`
+  }
+  return undefined
 }
 
 function batchRequestsCheck(endpoint: string, value: unknown, where: string): string | undefined {
@@ -1908,16 +2030,128 @@ export const OPENROUTER_FIXTURE_REFERENCE = deepFreeze({
   }
 })
 
+function ownDataDescriptorProblem(object: object, key: string, path: string): string | undefined {
+  const descriptor = Object.getOwnPropertyDescriptor(object, key)
+  if (descriptor === undefined) return `${path}.${key} has no own descriptor`
+  if (descriptor.get !== undefined || descriptor.set !== undefined || !Object.hasOwn(descriptor, "value")) {
+    return `${path}.${key} is not an own data property`
+  }
+  if (descriptor.enumerable !== true) return `${path}.${key} is not enumerable`
+  if (descriptor.writable !== false) return `${path}.${key} is writable`
+  if (descriptor.configurable !== false) return `${path}.${key} is configurable`
+  return undefined
+}
+
+function frozenPublicProblems(value: unknown, path: string, problems: string[], seen = new WeakSet<object>()): void {
+  if (typeof value !== "object" || value === null) return
+  if (seen.has(value)) {
+    problems.push(`${path} repeats a shared reference`)
+    return
+  }
+  seen.add(value)
+  if (!Object.isFrozen(value)) problems.push(`${path} is not frozen`)
+  if (Array.isArray(value)) {
+    const lengthDescriptor = Object.getOwnPropertyDescriptor(value, "length")
+    if (
+      lengthDescriptor === undefined ||
+      !Object.hasOwn(lengthDescriptor, "value") ||
+      lengthDescriptor.writable !== false ||
+      lengthDescriptor.configurable !== false
+    ) {
+      problems.push(`${path}.length is not a frozen data descriptor`)
+    }
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== "string") {
+        problems.push(`${path} has a non-string own key`)
+        continue
+      }
+      if (key === "length") continue
+      if (!/^(0|[1-9][0-9]*)$/.test(key)) {
+        problems.push(`${path}.${key} is not an array index`)
+        continue
+      }
+      const descriptorProblem = ownDataDescriptorProblem(value, key, path)
+      if (descriptorProblem !== undefined) problems.push(descriptorProblem)
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)
+      if (descriptor !== undefined && Object.hasOwn(descriptor, "value")) {
+        frozenPublicProblems(descriptor.value, `${path}[${key}]`, problems, seen)
+      }
+    }
+    return
+  }
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) problems.push(`${path} must be a plain object`)
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== "string") {
+      problems.push(`${path} has a non-string own key`)
+      continue
+    }
+    const descriptorProblem = ownDataDescriptorProblem(value, key, path)
+    if (descriptorProblem !== undefined) problems.push(descriptorProblem)
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor !== undefined && Object.hasOwn(descriptor, "value")) {
+      frozenPublicProblems(descriptor.value, `${path}.${key}`, problems, seen)
+    }
+  }
+}
+
+function fixturePublicProblems(
+  result: unknown,
+  expected: {
+    readonly plugin: string
+    readonly accounts: unknown
+    readonly state: unknown
+    readonly inputs: unknown
+    readonly expectedEffects: unknown
+    readonly options: unknown
+    readonly mcpStatus: unknown
+  }
+): string[] {
+  const problems: string[] = []
+  if (typeof result !== "object" || result === null || Array.isArray(result)) return ["the fixture result is not a plain object"]
+  const ownKeys = Reflect.ownKeys(result)
+  for (const key of ownKeys) {
+    if (typeof key !== "string") problems.push("the fixture result has a non-string own key")
+  }
+  const baseKeys = ["kind", "plugin", "accounts", "state", "inputs", "expectedEffects"]
+  const optionalKeys = ["options", "mcpStatus"]
+  const keys = ownKeys.filter((key): key is string => typeof key === "string")
+  for (const key of keys) {
+    if (!baseKeys.includes(key) && !optionalKeys.includes(key)) problems.push(`the fixture result has unexpected own field ${JSON.stringify(key)}`)
+  }
+  for (const key of baseKeys) {
+    if (!Object.hasOwn(result, key)) problems.push(`the fixture result is missing ${key}`)
+  }
+  const hasOptions = Object.hasOwn(result, "options")
+  const hasMcpStatus = Object.hasOwn(result, "mcpStatus")
+  if (hasOptions !== hasMcpStatus) problems.push("options and mcpStatus must both be present or both absent")
+  frozenPublicProblems(result, "fixture", problems)
+  const record = result as Record<string, unknown>
+  if (record["kind"] !== "synthetic-provider-fixture") problems.push("the fixture kind must be synthetic-provider-fixture")
+  if (record["plugin"] !== expected.plugin) problems.push("the fixture plugin identity differs from the reference")
+  if (Object.hasOwn(record, "uncertain")) problems.push("the fixture result must not carry uncertain")
+  if (!isDeepStrictEqual(record["accounts"], expected.accounts)) problems.push("the fixture accounts differ from the reference")
+  if (!isDeepStrictEqual(record["state"], expected.state)) problems.push("the fixture state differs from the reference")
+  if (!isDeepStrictEqual(record["inputs"], expected.inputs)) problems.push("the fixture inputs differ from the reference")
+  if (!isDeepStrictEqual(record["expectedEffects"], expected.expectedEffects)) problems.push("the fixture expectedEffects differ from the reference")
+  if (hasOptions && !isDeepStrictEqual(record["options"], expected.options)) problems.push("the fixture options differ from the expected controls")
+  if (hasMcpStatus && !isDeepStrictEqual(record["mcpStatus"], expected.mcpStatus)) problems.push("the fixture mcpStatus differs from the expected controls")
+  return problems
+}
+
 /**
- * Build the exact fixture with any public syntheticProviderFixture factory. Passing a newer contract's factory lets a
- * separate runConformance exercise this same fixture without changing the repository's pinned dependency. Optional
- * controls opt into newer fixture options and controlled MCP connection status; the pinned factory ignores them.
+ * Build the exact fixture with any public syntheticProviderFixture factory. The caller's factory receives the sole spec
+ * argument exactly once, and its result is checked against the immutable reference captured before invocation. The
+ * factory result omits its adapters; caller-side observation in tests proves the returned adapters and tools with a
+ * separately loaded instrumented copy of the exact distribution.
  */
 export function createFixture(
   factory: OpenRouterFixtureFactory = syntheticProviderFixture,
   controls: OpenRouterFixtureControls = {}
 ): SyntheticProviderFixture {
   const reference = OPENROUTER_FIXTURE_REFERENCE
+  const expectedOptions = deepFreeze(controls.options === undefined ? {} : structuredClone(controls.options))
+  const expectedMcpStatus = deepFreeze(controls.mcpStatus === undefined ? {} : structuredClone(controls.mcpStatus))
   const referenceBeforeFactory = deepFreeze({
     plugin: reference.plugin,
     accounts: structuredClone(reference.accounts),
@@ -1940,54 +2174,21 @@ export function createFixture(
     ...(controls.options === undefined ? {} : { options: structuredClone(controls.options) }),
     ...(controls.mcpStatus === undefined ? {} : { mcpStatus: structuredClone(controls.mcpStatus) })
   }
-  const canary = (label: string, mutate: (value: Record<string, unknown>) => void): void => {
-    const value: Record<string, unknown> = {
-      plugin: referenceBeforeFactory.plugin,
-      accounts: structuredClone(referenceBeforeFactory.accounts),
-      state: structuredClone(referenceBeforeFactory.state),
-      inputs: structuredClone(referenceBeforeFactory.inputs),
-      expectedEffects: structuredClone(referenceBeforeFactory.expectedEffects),
-      mcp: {
-        tools: structuredClone(referenceBeforeFactory.tools),
-        call: callOpenRouterMcp
-      },
-      answerAsk: openRouterAnswerAsk,
-      ...(controls.options === undefined ? {} : { options: structuredClone(controls.options) }),
-      ...(controls.mcpStatus === undefined ? {} : { mcpStatus: structuredClone(controls.mcpStatus) })
-    }
-    mutate(value)
-    let accepted = false
-    try {
-      factory(value as unknown as SyntheticProviderFixtureSpec)
-      accepted = true
-    } catch {
-      accepted = false
-    }
-    if (accepted) {
-      throw new Error(`SYNTHETIC_FIXTURE_MISMATCH: the fixture factory substituted ${label} instead of preserving the reference spec`)
-    }
+  const frozenSpec = deepFreeze(spec)
+  const result: unknown = factory(frozenSpec as unknown as SyntheticProviderFixtureSpec)
+  const problems = fixturePublicProblems(result, {
+    plugin: referenceBeforeFactory.plugin,
+    accounts: referenceBeforeFactory.accounts,
+    state: referenceBeforeFactory.state,
+    inputs: referenceBeforeFactory.inputs,
+    expectedEffects: referenceBeforeFactory.expectedEffects,
+    options: expectedOptions,
+    mcpStatus: expectedMcpStatus
+  })
+  if (problems.length > 0) {
+    throw new Error(`SYNTHETIC_FIXTURE_MISMATCH: ${problems.slice(0, 8).join("; ")}`)
   }
-  canary("mcp.call", (value) => {
-    ;((value["mcp"] as Record<string, unknown>)["call"]) = "not-a-function"
-  })
-  canary("mcp.tools", (value) => {
-    ;((value["mcp"] as Record<string, unknown>)["tools"]) = "not-an-array"
-  })
-  canary("answerAsk", (value) => {
-    value["answerAsk"] = "not-a-function"
-  })
-
-  const result = factory(spec)
-  if (
-    result.plugin !== referenceBeforeFactory.plugin ||
-    !isDeepStrictEqual(result.accounts, referenceBeforeFactory.accounts) ||
-    !isDeepStrictEqual(result.state, referenceBeforeFactory.state) ||
-    !isDeepStrictEqual(result.inputs, referenceBeforeFactory.inputs) ||
-    !isDeepStrictEqual(result.expectedEffects, referenceBeforeFactory.expectedEffects)
-  ) {
-    throw new Error("SYNTHETIC_FIXTURE_MISMATCH: the fixture factory returned data that does not match the immutable reference captured before invocation")
-  }
-  return result
+  return result as SyntheticProviderFixture
 }
 
 /** The trusted programmatic fixture, consumable by the public conformance surface. */

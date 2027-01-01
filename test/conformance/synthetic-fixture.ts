@@ -1058,21 +1058,63 @@ const metadataCheck: FieldCheck = (value, where) => {
 
 const plainObjectCheck: FieldCheck = (value, where) => (isPlain(value) ? undefined : `${where} must be an object`)
 
+function closedFieldProblem(value: Record<string, unknown>, allowed: readonly string[], where: string): string | undefined {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) return `${where}.${key} is not a declared field`
+  }
+  return undefined
+}
+
+function toolDefinitionFieldsCheck(value: Record<string, unknown>, where: string): string | undefined {
+  if (Object.hasOwn(value, "name")) {
+    const problem = stringCheck({ min: 1, max: 200 })(value["name"], `${where}.name`)
+    if (problem !== undefined) return problem
+  }
+  if (Object.hasOwn(value, "description")) {
+    const problem = stringCheck({ max: 2000 })(value["description"], `${where}.description`)
+    if (problem !== undefined) return problem
+  }
+  if (Object.hasOwn(value, "parameters")) {
+    const problem = plainObjectCheck(value["parameters"], `${where}.parameters`)
+    if (problem !== undefined) return problem
+  }
+  if (Object.hasOwn(value, "strict")) {
+    const problem = booleanCheck(value["strict"], `${where}.strict`)
+    if (problem !== undefined) return problem
+  }
+  return undefined
+}
+
 const toolsCheck: FieldCheck = (value, where) => {
   if (!Array.isArray(value)) return `${where} must be an array of tool objects`
   if (value.length === 0) return `${where} needs at least one tool`
   if (value.length > 128) return `${where} has more than 128 tools`
   for (const [index, entry] of value.entries()) {
-    if (!isPlain(entry)) return `${where}[${index}] must be a tool object`
-    const hasType = typeof entry["type"] === "string" && entry["type"].trim() !== ""
-    const hasName = typeof entry["name"] === "string" && entry["name"].trim() !== ""
-    if (!hasType && !hasName) return `${where}[${index}] must declare a type or name`
-    if (hasType && entry["type"] === "function") {
-      const fn = entry["function"]
-      if (!isPlain(fn) || typeof fn["name"] !== "string" || fn["name"].trim() === "") {
-        return `${where}[${index}].function must be an object with a non-empty name`
-      }
+    const place = `${where}[${index}]`
+    if (!isPlain(entry)) return `${place} must be a tool object`
+    const closed = closedFieldProblem(entry, ["type", "name", "function", "description", "parameters", "strict"], place)
+    if (closed !== undefined) return closed
+    const hasType = Object.hasOwn(entry, "type")
+    if (hasType) {
+      const typeProblem = stringCheck({ min: 1, max: 100 })(entry["type"], `${place}.type`)
+      if (typeProblem !== undefined) return typeProblem
     }
+    const hasName = Object.hasOwn(entry, "name")
+    if (!hasType && !hasName) return `${place} must declare a type or name`
+    if (Object.hasOwn(entry, "function")) {
+      if (entry["type"] !== "function") return `${place}.function is only allowed for type function`
+      const fn = entry["function"]
+      if (!isPlain(fn)) return `${place}.function must be an object`
+      const fnClosed = closedFieldProblem(fn, ["name", "description", "parameters", "strict"], `${place}.function`)
+      if (fnClosed !== undefined) return fnClosed
+      if (!Object.hasOwn(fn, "name")) return `${place}.function.name is required`
+      const fnProblem = toolDefinitionFieldsCheck(fn, `${place}.function`)
+      if (fnProblem !== undefined) return fnProblem
+    } else if (entry["type"] === "function" && !hasName) {
+      return `${place}.name is required for type function`
+    }
+    const definitionProblem = toolDefinitionFieldsCheck(entry, place)
+    if (definitionProblem !== undefined) return definitionProblem
   }
   return undefined
 }
@@ -1080,7 +1122,24 @@ const toolsCheck: FieldCheck = (value, where) => {
 const toolChoiceCheck: FieldCheck = (value, where) => {
   if (typeof value === "string") return stringCheck({ enumValues: ["none", "auto", "required", "any", "tool"] })(value, where)
   if (!isPlain(value)) return `${where} must be a tool choice string or object`
-  if (typeof value["type"] !== "string" || value["type"].trim() === "") return `${where}.type must be a non-empty string`
+  const closed = closedFieldProblem(value, ["type", "function", "name"], where)
+  if (closed !== undefined) return closed
+  if (value["type"] !== "function") return `${where}.type must be function for an object tool choice`
+  const hasFunction = Object.hasOwn(value, "function")
+  const hasName = Object.hasOwn(value, "name")
+  if (!hasFunction && !hasName) return `${where} needs a function or name`
+  if (hasFunction) {
+    const fn = value["function"]
+    if (!isPlain(fn)) return `${where}.function must be an object`
+    const fnClosed = closedFieldProblem(fn, ["name"], `${where}.function`)
+    if (fnClosed !== undefined) return fnClosed
+    const fnName = stringCheck({ min: 1, max: 200 })(fn["name"], `${where}.function.name`)
+    if (fnName !== undefined) return fnName
+  }
+  if (hasName) {
+    const nameProblem = stringCheck({ min: 1, max: 200 })(value["name"], `${where}.name`)
+    if (nameProblem !== undefined) return nameProblem
+  }
   return undefined
 }
 
@@ -1089,10 +1148,31 @@ const responseFormatCheck: FieldCheck = (value, where) => {
   if (typeof value["type"] !== "string" || !["text", "json_object", "json_schema"].includes(value["type"])) {
     return `${where}.type must be text, json_object or json_schema`
   }
-  for (const key of Object.keys(value)) {
-    if (key !== "type" && key !== "json_schema") return `${where}.${key} is not a declared response_format field`
+  const allowedFields = value["type"] === "json_schema" ? ["type", "json_schema"] : ["type"]
+  const closed = closedFieldProblem(value, allowedFields, where)
+  if (closed !== undefined) return closed
+  if (value["type"] !== "json_schema") return undefined
+  if (!Object.hasOwn(value, "json_schema")) return `${where}.json_schema is required for json_schema`
+  const format = value["json_schema"]
+  if (!isPlain(format)) return `${where}.json_schema must be an object`
+  const formatClosed = closedFieldProblem(format, ["name", "description", "schema", "strict"], `${where}.json_schema`)
+  if (formatClosed !== undefined) return formatClosed
+  if (Object.hasOwn(format, "name")) {
+    const nameProblem = stringCheck({ min: 1, max: 200 })(format["name"], `${where}.json_schema.name`)
+    if (nameProblem !== undefined) return nameProblem
   }
-  if (value["type"] === "json_schema" && !isPlain(value["json_schema"])) return `${where}.json_schema must be an object`
+  if (Object.hasOwn(format, "description")) {
+    const descriptionProblem = stringCheck({ max: 2000 })(format["description"], `${where}.json_schema.description`)
+    if (descriptionProblem !== undefined) return descriptionProblem
+  }
+  if (Object.hasOwn(format, "schema")) {
+    const schemaProblem = plainObjectCheck(format["schema"], `${where}.json_schema.schema`)
+    if (schemaProblem !== undefined) return schemaProblem
+  }
+  if (Object.hasOwn(format, "strict")) {
+    const strictProblem = booleanCheck(format["strict"], `${where}.json_schema.strict`)
+    if (strictProblem !== undefined) return strictProblem
+  }
   return undefined
 }
 
@@ -2125,17 +2205,23 @@ function fixturePublicProblems(
   const hasOptions = Object.hasOwn(result, "options")
   const hasMcpStatus = Object.hasOwn(result, "mcpStatus")
   if (hasOptions !== hasMcpStatus) problems.push("options and mcpStatus must both be present or both absent")
-  frozenPublicProblems(result, "fixture", problems)
-  const record = result as Record<string, unknown>
-  if (record["kind"] !== "synthetic-provider-fixture") problems.push("the fixture kind must be synthetic-provider-fixture")
-  if (record["plugin"] !== expected.plugin) problems.push("the fixture plugin identity differs from the reference")
-  if (Object.hasOwn(record, "uncertain")) problems.push("the fixture result must not carry uncertain")
-  if (!isDeepStrictEqual(record["accounts"], expected.accounts)) problems.push("the fixture accounts differ from the reference")
-  if (!isDeepStrictEqual(record["state"], expected.state)) problems.push("the fixture state differs from the reference")
-  if (!isDeepStrictEqual(record["inputs"], expected.inputs)) problems.push("the fixture inputs differ from the reference")
-  if (!isDeepStrictEqual(record["expectedEffects"], expected.expectedEffects)) problems.push("the fixture expectedEffects differ from the reference")
-  if (hasOptions && !isDeepStrictEqual(record["options"], expected.options)) problems.push("the fixture options differ from the expected controls")
-  if (hasMcpStatus && !isDeepStrictEqual(record["mcpStatus"], expected.mcpStatus)) problems.push("the fixture mcpStatus differs from the expected controls")
+  const structuralProblems: string[] = []
+  frozenPublicProblems(result, "fixture", structuralProblems)
+  problems.push(...structuralProblems)
+  if (structuralProblems.length > 0) return problems
+  const ownDataValue = (key: string): unknown => {
+    const descriptor = Object.getOwnPropertyDescriptor(result, key)
+    return descriptor !== undefined && Object.hasOwn(descriptor, "value") ? descriptor.value : undefined
+  }
+  if (ownDataValue("kind") !== "synthetic-provider-fixture") problems.push("the fixture kind must be synthetic-provider-fixture")
+  if (ownDataValue("plugin") !== expected.plugin) problems.push("the fixture plugin identity differs from the reference")
+  if (Object.hasOwn(result, "uncertain")) problems.push("the fixture result must not carry uncertain")
+  if (!isDeepStrictEqual(ownDataValue("accounts"), expected.accounts)) problems.push("the fixture accounts differ from the reference")
+  if (!isDeepStrictEqual(ownDataValue("state"), expected.state)) problems.push("the fixture state differs from the reference")
+  if (!isDeepStrictEqual(ownDataValue("inputs"), expected.inputs)) problems.push("the fixture inputs differ from the reference")
+  if (!isDeepStrictEqual(ownDataValue("expectedEffects"), expected.expectedEffects)) problems.push("the fixture expectedEffects differ from the reference")
+  if (hasOptions && !isDeepStrictEqual(ownDataValue("options"), expected.options)) problems.push("the fixture options differ from the expected controls")
+  if (hasMcpStatus && !isDeepStrictEqual(ownDataValue("mcpStatus"), expected.mcpStatus)) problems.push("the fixture mcpStatus differs from the expected controls")
   return problems
 }
 

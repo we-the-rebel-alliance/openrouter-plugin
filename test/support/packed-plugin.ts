@@ -10,11 +10,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import type { PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
-import { COUNTED_OPTIONS, countedExecutors, type CountedStandIn } from "./counted-provider.ts"
+import { COUNTED_OPTIONS, countedExecutors } from "./counted-provider.ts"
 
 /** The one method the packed tool executors use, shared by the counted double and a synthetic fixture double. */
 export interface PackedToolRunner {
-  run(account: string, tool: string, input: Readonly<Record<string, unknown>>): { readonly output?: unknown }
+  run(account: string, tool: string, input: unknown): { readonly output?: unknown }
 }
 
 /** One permission assertion the packed plugin made. */
@@ -112,7 +112,7 @@ export async function registeredPacked(packageDirectory: string, standIn: Packed
     else process.env.XDG_DATA_HOME = previousDataHome
     if (ownDataHome) rmSync(dataHome, { recursive: true, force: true })
   }
-  const executors = countedExecutors(standIn as CountedStandIn, ["work", "personal"])
+  const executors = countedExecutors(standIn, ["work", "personal"])
 
   const context = {
     options: pluginOptions,

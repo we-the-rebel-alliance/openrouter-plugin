@@ -48,6 +48,7 @@ import {
   type OpenRouterFixtureMcpStatus,
   type OpenRouterFixtureSpec
 } from "../conformance/synthetic-fixture.ts"
+import { CountedStandIn, countedExecutors } from "../support/counted-provider.ts"
 import { callFor, entry, runtimeFor } from "../support/handlers.ts"
 import { registeredPacked, type PackedToolRunner } from "../support/packed-plugin.ts"
 import { registered, type HostRawTool } from "../support/register.ts"
@@ -1102,12 +1103,25 @@ test("the captured reference, immutable exports and injected public factory agre
     () => createFixture(() => writableCopy as unknown as SyntheticProviderFixture),
     /SYNTHETIC_FIXTURE_MISMATCH:.*not frozen|writable|configurable/
   )
-  const accessorCopy: Record<string, unknown> = { ...capturedFixture }
-  Object.defineProperty(accessorCopy, "plugin", { enumerable: true, get: () => REFERENCE.plugin })
-  assert.throws(
-    () => createFixture(() => accessorCopy as unknown as SyntheticProviderFixture),
-    /SYNTHETIC_FIXTURE_MISMATCH/
-  )
+  const newerShape = deepFreezeTest({ ...capturedFixture, options: {}, mcpStatus: {} })
+  for (const [label, source] of [["pinned", capturedFixture], ["newer", newerShape]] as const) {
+    let getterCalls = 0
+    const accessorCopy: Record<string, unknown> = { ...source }
+    Object.defineProperty(accessorCopy, "plugin", {
+      enumerable: true,
+      configurable: true,
+      get: () => {
+        getterCalls += 1
+        return REFERENCE.plugin
+      }
+    })
+    Object.freeze(accessorCopy)
+    assert.throws(
+      () => createFixture(() => accessorCopy as unknown as SyntheticProviderFixture),
+      /SYNTHETIC_FIXTURE_MISMATCH:.*not an own data property/
+    )
+    assert.equal(getterCalls, 0, `${label} result plugin getter must never be invoked`)
+  }
 
 })
 
@@ -1747,16 +1761,31 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
     )
   }
 
-  for (const tool of RAW_MCP_TOOLS) {
-    const args = structuredClone(openRouterRawArguments("work")[tool] ?? {}) as Record<string, unknown>
-    const state = createOpenRouterFixtureState()
-    const before = structuredClone(state)
-    const extra = attemptAdapter(tool, args, { state, rawArguments: { ...args, __undeclared_argument: "sentinel" } })
-    assert.equal(extra.ok, false, `${tool} extra argument`)
-    assert.match(extra.error ?? "", /not a declared argument/, tool)
-    assert.equal(extra.attempts.length, 1)
-    assert.deepEqual(extra.effects, [], tool)
-    assertMatch(state, before, `${tool} extra argument state`)
+  for (const alias of OPENROUTER_FIXTURE_ALIASES) {
+    for (const tool of RAW_MCP_TOOLS) {
+      const args = structuredClone(openRouterRawArguments(alias)[tool] ?? {}) as Record<string, unknown>
+      const extraArgs = { ...args, __undeclared_argument: "sentinel" }
+      const state = createOpenRouterFixtureState()
+      const before = structuredClone(state)
+      const extra = attemptAdapter(tool, args, {
+        state,
+        account: alias,
+        callAccount: alias,
+        contextAccount: alias,
+        rawArguments: extraArgs
+      })
+      assert.deepEqual(
+        refusalProblems(
+          extra,
+          before,
+          { server: serverName(alias), account: alias, tool, arguments: cloneStrict(extraArgs) },
+          /not a declared argument/
+        ),
+        [],
+        `${alias} ${tool} extra argument complete refusal`
+      )
+      assertMatch(state, before, `${alias} ${tool} extra argument state`)
+    }
   }
 
   const unknownState = createOpenRouterFixtureState()
@@ -1933,6 +1962,48 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
       endpoint: "/v1/audio/speech",
       model: "synthetic/atlas-1",
       requests: [{ custom_id: "bad_26", body: { input: "Hello", voice: "alloy", response_format: "aiff" } }]
+    },
+    {
+      endpoint: "/v1/chat/completions",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { messages: [{ role: "user", content: "Hello" }], max_tokens: 12000 } },
+        {
+          custom_id: "second",
+          body: {
+            messages: [{ role: "user", content: "Hello" }],
+            tools: [{ type: "function", function: { name: "x", parameters: false } }]
+          }
+        }
+      ]
+    },
+    {
+      endpoint: "/v1/chat/completions",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { messages: [{ role: "user", content: "Hello" }], max_tokens: 12000 } },
+        {
+          custom_id: "second",
+          body: {
+            messages: [{ role: "user", content: "Hello" }],
+            response_format: { type: "text", json_schema: false }
+          }
+        }
+      ]
+    },
+    {
+      endpoint: "/v1/chat/completions",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { messages: [{ role: "user", content: "Hello" }], max_tokens: 12000 } },
+        {
+          custom_id: "second",
+          body: {
+            messages: [{ role: "user", content: "Hello" }],
+            tool_choice: { type: "bogus", function: false }
+          }
+        }
+      ]
     }
   ]
   for (const alias of OPENROUTER_FIXTURE_ALIASES) {
@@ -2317,6 +2388,61 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
   assert.equal(JSON.stringify(traceBoundary.requests[0]?.arguments).includes("null"), true, "explicit null is preserved in the trace")
   assert.equal(JSON.stringify(traceBoundary.requests[0]?.arguments).includes("__undeclared_argument"), true, "the refused extra argument is preserved in the trace")
 
+})
+
+test("strict closed batch nested fields accept valid definitions and refuse invalid nested fields without charge on both aliases", () => {
+  for (const alias of OPENROUTER_FIXTURE_ALIASES) {
+    const validBodies: readonly Record<string, unknown>[] = [
+      {
+        messages: [{ role: "user", content: "Hello" }],
+        tools: [{ type: "function", function: { name: "x", description: "Synthetic tool.", parameters: { type: "object" }, strict: true } }]
+      },
+      {
+        messages: [{ role: "user", content: "Hello" }],
+        response_format: { type: "json_schema", json_schema: { name: "result", description: "Synthetic result.", schema: { type: "object" }, strict: true } }
+      },
+      {
+        messages: [{ role: "user", content: "Hello" }],
+        tool_choice: { type: "function", function: { name: "x" } }
+      }
+    ]
+    for (const body of validBodies) {
+      const args = {
+        endpoint: "/v1/chat/completions",
+        model: "synthetic/atlas-1",
+        requests: [{ custom_id: "valid", body }]
+      }
+      const boundary = new AdapterBoundary({ state: createOpenRouterFixtureState() })
+      const result = boundary.call("send-batch", args, { account: alias, callAccount: alias, contextAccount: alias })
+      assert.equal(result.ok, true, `${alias} valid nested batch body: ${result.error ?? ""}`)
+      assert.equal(result.effects.length, 1, `${alias} valid nested batch body effect`)
+    }
+  }
+})
+
+test("counted provider boundary preserves null tool input without normalising to an object", async () => {
+  for (const alias of OPENROUTER_FIXTURE_ALIASES) {
+    const standIn = new CountedStandIn()
+    standIn.run(alias, "list-models", null)
+    assert.equal(standIn.calls.length, 1)
+    assert.equal(standIn.calls[0]?.input, null, `${alias} counted provider null input`)
+
+    const observed: unknown[] = []
+    const executors = countedExecutors(
+      {
+        run(_account, _tool, input) {
+          observed.push(input)
+          return { output: { data: {} } }
+        }
+      },
+      [alias]
+    )
+    const executor = executors.find((item) => item.id === `${serverName(alias)}_list-models`)
+    assert.ok(executor !== undefined)
+    await executor.execute(null, {})
+    assert.equal(observed.length, 1)
+    assert.equal(observed[0], null, `${alias} counted executor preserves null`)
+  }
 })
 
 function cloneStrict(value: unknown): unknown {

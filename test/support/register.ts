@@ -54,6 +54,14 @@ interface RegisteredTool {
   execute(input: unknown, context: unknown): Promise<{ readonly output?: unknown; readonly content?: string }>
 }
 
+/** One host-owned raw tool exposed to the plugin's tool transform, such as an MCP server tool. */
+export interface HostRawTool {
+  readonly id: string
+  readonly name?: string
+  readonly options?: { readonly permission?: string | undefined } | undefined
+  execute(input: unknown, context: unknown): Promise<unknown>
+}
+
 interface GuardEvent {
   readonly sessionID: string
   readonly agent?: string | undefined
@@ -97,6 +105,8 @@ export interface RegisteredOptions {
   readonly rules?: readonly PermissionRule[]
   /** Plugin options this registration runs with; default the fixture's two-alias options. */
   readonly pluginOptions?: Readonly<Record<string, unknown>>
+  /** Host-owned raw tools offered through `ctx.tool.list()` and wrapped by the registered MCP guard. */
+  readonly hostTools?: readonly HostRawTool[] | undefined
 }
 
 /** The refusal a `rpc.error` call carries, transported as a thrown error. */
@@ -155,19 +165,32 @@ function contextFor(
         },
       },
       tool: {
-        async transform(callback: (editor: { namespace(namespace: unknown): void; add(tool: RegisteredTool): void; list(): readonly never[]; update(): undefined }) => void) {
+        async transform(callback: (editor: {
+          namespace(namespace: unknown): void
+          add(tool: RegisteredTool): void
+          list(): readonly HostRawTool[]
+          update(id: string, update: (tool: HostRawTool) => HostRawTool | void): void
+        }) => void) {
+          const hostTools = options.hostTools ?? []
           callback({
             namespace() {},
             add(tool) {
               sink.tools[tool.name] = tool
             },
-            list: () => [],
-            update: () => undefined,
+            list: () => hostTools,
+            update(id, update) {
+              const at = hostTools.findIndex((entry) => entry.id === id)
+              const current = hostTools[at]
+              if (at >= 0 && current !== undefined) {
+                const updated = update(current)
+                if (updated !== undefined) (hostTools as HostRawTool[])[at] = updated
+              }
+            },
           })
           return { dispose: async () => undefined }
         },
         async list() {
-          return []
+          return options.hostTools ?? []
         },
       },
       rpc: {

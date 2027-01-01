@@ -10,7 +10,12 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import type { PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
-import { COUNTED_OPTIONS, countedExecutors, type CountedStandIn } from "./counted-provider.ts"
+import { COUNTED_OPTIONS, countedExecutors } from "./counted-provider.ts"
+
+/** The one method the packed tool executors use, shared by the counted double and a synthetic fixture double. */
+export interface PackedToolRunner {
+  run(account: string, tool: string, input: unknown): { readonly output?: unknown }
+}
 
 /** One permission assertion the packed plugin made. */
 export interface PackedAssertion {
@@ -80,8 +85,8 @@ interface PluginDefinition {
   setup(context: unknown): unknown
 }
 
-/** Load and register a packed package directory's `dist/index.js` with a counted provider double. */
-export async function registeredPacked(packageDirectory: string, standIn: CountedStandIn, options: PackedOptions = {}): Promise<PackedPlugin> {
+/** Load and register a packed package directory's `dist/index.js` with a deterministic provider double. */
+export async function registeredPacked(packageDirectory: string, standIn: PackedToolRunner, options: PackedOptions = {}): Promise<PackedPlugin> {
   const module = (await import(`${pathToFileURL(join(packageDirectory, "dist", "index.js")).href}?instance=${Date.now()}-${Math.random()}`)) as {
     readonly default?: PluginDefinition
   }

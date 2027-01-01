@@ -120,7 +120,7 @@ export interface CountedState {
 export interface CountedCall {
   readonly account: string
   readonly tool: string
-  readonly input: Readonly<Record<string, unknown>>
+  readonly input: unknown
 }
 
 /** How one accepted paid request loses its reply. */
@@ -223,8 +223,9 @@ export class CountedStandIn {
   }
 
   /** One deterministic read lookup over the objects this stand-in accepted. */
-  lookup(account: string, _method: CountedMethod, input: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined {
-    const wanted = new Set(Object.values(input).filter((value): value is string => typeof value === "string"))
+  lookup(account: string, _method: CountedMethod, input: unknown): Record<string, unknown> | undefined {
+    const fields = input !== null && typeof input === "object" && !Array.isArray(input) ? Object.values(input) : []
+    const wanted = new Set(fields.filter((value): value is string => typeof value === "string"))
     for (const [key, items] of Object.entries(this.data.objects)) {
       if (!key.startsWith(`${account}:`)) continue
       for (const item of items) {
@@ -237,7 +238,7 @@ export class CountedStandIn {
   }
 
   /** Run one tool call, recording requests and, for a paid tool, the accepted submission, charge and object. */
-  run(account: string, tool: string, input: Readonly<Record<string, unknown>>): ToolResult {
+  run(account: string, tool: string, input: unknown): ToolResult {
     const key = `${account}:${tool}`
     const normalized = structuredClone(input)
     this.calls.push({ account, tool, input: normalized })
@@ -287,7 +288,7 @@ function entries(): readonly McpServerEntry[] {
 }
 
 /** Every tool executor for every alias, backed by the counted stand-in. */
-export function countedExecutors(standIn: CountedStandIn, aliases: readonly string[] = ["work", "personal"]): readonly ToolExecutor[] {
+export function countedExecutors(standIn: Pick<CountedStandIn, "run">, aliases: readonly string[] = ["work", "personal"]): readonly ToolExecutor[] {
   const tools = Object.keys(manifest.methods)
     .filter((method) => method.startsWith("mcp:") && method !== "mcp:*")
     .map((method) => method.slice("mcp:".length))
@@ -298,7 +299,7 @@ export function countedExecutors(standIn: CountedStandIn, aliases: readonly stri
       executors.push({
         id: `${server}_${tool}`,
         async execute(input) {
-          return standIn.run(alias, tool, (input ?? {}) as Readonly<Record<string, unknown>>)
+          return standIn.run(alias, tool, input)
         },
       })
     }

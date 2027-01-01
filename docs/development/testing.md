@@ -43,6 +43,14 @@ the MCP server config and never into registration metadata. `test/unit/presentat
 and alternate-brand screen cases from `fixtures/beta/screens.json`, including requested versus verified scopes and the
 wrong-account observation. All fixtures are synthetic and use no live provider, credential or real account.
 
+## Programmatic synthetic provider fixture
+
+`test/conformance/synthetic-fixture.ts` exports `createFixture(factory = syntheticProviderFixture)` and the trusted default fixture `openRouterSyntheticFixture`. The fixture declares two synthetic aliases (`work` and `personal`) with distinct synthetic profiles and credentials, their initial credit and record state, positive inputs for every plugin method and all 31 OpenRouter MCP tools, and independent `expectedEffects` for the seven action commits and eight mutating raw MCP tools (including `send-feedback`, which is class `send` and does not spend). The adapter `callOpenRouterMcp` validates the account, server, tool and complete argument shape before dispatch, preserves caller values, mutates only the active alias and records one effect only after the state transition.
+
+`test/fixture/synthetic-fixture.test.ts` drives the fixture adapter directly for all 31 tools and all seven action pairs, proves malformed calls, foreign servers, wrong aliases or extra arguments are refused with zero effects and counted attempts, and runs the byte-checked packed entry through `test/support/packed-plugin.ts` for explicit decline, approval, replay with zero second attempts and restart replay. `createFixture` forwards optional newer-kit `options` and `mcpStatus` controls only when supplied; the pinned factory ignores them.
+
+Limitations: pinned plugin-contract 0.8.3 exposes `syntheticProviderFixture` but its conformance worker does not supply controlled MCP server status or wire the mock MCP backend into the plugin's `ctx.tool.list()` and `ctx.mcp.list()` path. The generic `plugin-kit check` and `runConformance` worker therefore cannot qualify the OpenRouter provider callbacks in this checkout; these tests prove the callbacks directly and do not claim the generic worker passed them. The plugin declares no events source, so there is no cursor page, continuation or wrong-owner cursor case to prove. No live OpenRouter service, MCP server, credential or paid generation is used.
+
 ## Release replay evidence
 
 `test/unit/packed-release.test.ts` packs the current HEAD, extracts the tarball and loads its `dist/index.js` through

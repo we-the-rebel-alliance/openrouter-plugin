@@ -12,6 +12,11 @@ import { pathToFileURL } from "node:url"
 import type { PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import { COUNTED_OPTIONS, countedExecutors, type CountedStandIn } from "./counted-provider.ts"
 
+/** The one method the packed tool executors use, shared by the counted double and a synthetic fixture double. */
+export interface PackedToolRunner {
+  run(account: string, tool: string, input: Readonly<Record<string, unknown>>): { readonly output?: unknown }
+}
+
 /** One permission assertion the packed plugin made. */
 export interface PackedAssertion {
   readonly sessionID: string
@@ -80,8 +85,8 @@ interface PluginDefinition {
   setup(context: unknown): unknown
 }
 
-/** Load and register a packed package directory's `dist/index.js` with a counted provider double. */
-export async function registeredPacked(packageDirectory: string, standIn: CountedStandIn, options: PackedOptions = {}): Promise<PackedPlugin> {
+/** Load and register a packed package directory's `dist/index.js` with a deterministic provider double. */
+export async function registeredPacked(packageDirectory: string, standIn: PackedToolRunner, options: PackedOptions = {}): Promise<PackedPlugin> {
   const module = (await import(`${pathToFileURL(join(packageDirectory, "dist", "index.js")).href}?instance=${Date.now()}-${Math.random()}`)) as {
     readonly default?: PluginDefinition
   }
@@ -107,7 +112,7 @@ export async function registeredPacked(packageDirectory: string, standIn: Counte
     else process.env.XDG_DATA_HOME = previousDataHome
     if (ownDataHome) rmSync(dataHome, { recursive: true, force: true })
   }
-  const executors = countedExecutors(standIn, ["work", "personal"])
+  const executors = countedExecutors(standIn as CountedStandIn, ["work", "personal"])
 
   const context = {
     options: pluginOptions,

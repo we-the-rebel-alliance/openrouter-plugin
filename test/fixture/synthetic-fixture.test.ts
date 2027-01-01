@@ -23,7 +23,7 @@ import {
   type SyntheticProviderContext
 } from "@we-the-rebel-alliance/plugin-contract/conformance"
 import { createMcpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
-import { manifest } from "../../src/manifest.ts"
+import { manifest, version as packageVersion } from "../../src/manifest.ts"
 import { MCP_ROUTES } from "../../src/mcp-routes.ts"
 import { createMcpProvider, serverName } from "../../src/provider/mcp.ts"
 import { createProvider, type ToolExecutor } from "../../src/provider/tools.ts"
@@ -31,23 +31,56 @@ import {
   OPENROUTER_FIXTURE_ALIASES,
   OPENROUTER_FIXTURE_CREDENTIALS,
   OPENROUTER_FIXTURE_INPUTS,
+  OPENROUTER_FIXTURE_REFERENCE,
   OPENROUTER_MCP_TOOLS,
   OPENROUTER_RAW_ARGUMENTS,
-  callOpenRouterMcp,
   createFixture,
   createOpenRouterFixtureState,
-  openRouterAnswerAsk,
+  openRouterExpectedEffect,
+  openRouterExpectedEffects,
+  openRouterRawArguments,
   openRouterSyntheticFixture,
+  type OpenRouterFixtureAlias,
   type OpenRouterFixtureMcpStatus,
   type OpenRouterFixtureSpec
 } from "../conformance/synthetic-fixture.ts"
-import { entry, runtimeFor } from "../support/handlers.ts"
+import { callFor, entry, runtimeFor } from "../support/handlers.ts"
 import { registeredPacked, type PackedToolRunner } from "../support/packed-plugin.ts"
 import { registered } from "../support/register.ts"
 
 const root = fileURLToPath(new URL("../..", import.meta.url))
 const scratch = mkdtempSync(join(tmpdir(), "openrouter-synthetic-fixture-"))
 after(() => rmSync(scratch, { recursive: true, force: true }))
+
+function deepFreezeTest<T>(value: T, seen = new WeakSet<object>()): Readonly<T> {
+  if (typeof value !== "object" || value === null) return value as Readonly<T>
+  if (seen.has(value)) return value as Readonly<T>
+  seen.add(value)
+  for (const child of Object.values(value as Record<string, unknown>)) deepFreezeTest(child, seen)
+  return Object.freeze(value) as Readonly<T>
+}
+
+function cloneForTrace<T>(value: T): T {
+  try {
+    return structuredClone(value)
+  } catch {
+    return value
+  }
+}
+
+/** Captured before the supplied factory runs, so the result can be compared with an immutable reference. */
+const REFERENCE = deepFreezeTest(cloneForTrace(OPENROUTER_FIXTURE_REFERENCE))
+const capturedSpecs: OpenRouterFixtureSpec[] = []
+const capturedFixture = createFixture((spec) => {
+  capturedSpecs.push(spec as OpenRouterFixtureSpec)
+  return syntheticProviderFixture(spec)
+})
+if (capturedSpecs.length !== 1) throw new Error("the injected factory must run exactly once")
+const activeSpec = capturedSpecs[0]
+if (activeSpec?.mcp === undefined || activeSpec.mcp.call === undefined) throw new Error("the injected fixture has no MCP callback")
+const activeAdapter = activeSpec.mcp.call
+const activeAnswerAsk = activeSpec.answerAsk
+if (activeAnswerAsk === undefined) throw new Error("the injected fixture has no ask callback")
 
 const MUTATING_TOOLS = manifest.actions.map((action) => manifest.methods[action.commit]?.operations?.[0]).filter((tool): tool is string => typeof tool === "string")
 const RAW_MCP_TOOLS = Object.keys(manifest.methods)
@@ -68,58 +101,91 @@ interface MutationCase {
   readonly args: Record<string, unknown>
 }
 
-const MUTATION_CASES: readonly MutationCase[] = [
-  ...manifest.actions.map((action) => {
-    const tool = MUTATING_TOOLS[manifest.actions.indexOf(action)]
-    if (tool === undefined) throw new Error(`no tool for ${action.id}`)
-    return {
-      label: action.id,
-      expectedKey: action.commit,
+function mutationCasesFor(alias: OpenRouterFixtureAlias): readonly MutationCase[] {
+  const raw = openRouterRawArguments(alias)
+  return [
+    ...manifest.actions.map((action) => {
+      const tool = MUTATING_TOOLS[manifest.actions.indexOf(action)]
+      if (tool === undefined) throw new Error(`no tool for ${action.id}`)
+      return {
+        label: action.id,
+        expectedKey: action.commit,
+        tool,
+        args: structuredClone(REFERENCE.inputs[action.preview]) as Record<string, unknown>
+      }
+    }),
+    ...MUTATING_RAW_TOOLS.map((tool) => ({
+      label: `mcp:${tool}`,
+      expectedKey: `mcp:${tool}`,
       tool,
-      args: structuredClone(openRouterSyntheticFixture.inputs[action.preview]) as Record<string, unknown>
-    }
-  }),
-  ...MUTATING_RAW_TOOLS.map((tool) => ({
-    label: `mcp:${tool}`,
-    expectedKey: `mcp:${tool}`,
-    tool,
-    args: structuredClone(OPENROUTER_RAW_ARGUMENTS[tool] ?? {})
-  }))
-]
+      args: structuredClone(raw[tool] ?? {})
+    }))
+  ]
+}
 
-const EXPECTED_RESULTS: Readonly<Record<string, Record<string, unknown>>> = {
-  commit_image: { data: { id: "gen-synthetic-image-1", generation_id: "gen-synthetic-image-1", total_cost: "0.040000" } },
-  "mcp:generate-image": { data: { id: "gen-synthetic-image-1", generation_id: "gen-synthetic-image-1", total_cost: "0.040000" } },
-  commit_speech: { data: { id: "gen-synthetic-speech-1", generation_id: "gen-synthetic-speech-1", total_cost: "0.021000" } },
-  "mcp:generate-speech": { data: { id: "gen-synthetic-speech-1", generation_id: "gen-synthetic-speech-1", total_cost: "0.021000" } },
-  commit_video: {
-    data: { job_id: "job-synthetic-video-1", generation_id: "gen-synthetic-video-1", status: "pending", total_cost: "0.350000" }
-  },
-  "mcp:generate-video": {
-    data: { job_id: "job-synthetic-video-1", generation_id: "gen-synthetic-video-1", status: "pending", total_cost: "0.350000" }
-  },
-  commit_transcription: {
-    data: { id: "gen-synthetic-transcription-1", generation_id: "gen-synthetic-transcription-1", text: "A short synthetic transcript.", total_cost: "0.006000" }
-  },
-  "mcp:transcribe-audio": {
-    data: { id: "gen-synthetic-transcription-1", generation_id: "gen-synthetic-transcription-1", text: "A short synthetic transcript.", total_cost: "0.006000" }
-  },
-  commit_message: { text: "Synthetic reply.", data: { id: "gen-synthetic-message-1", generation_id: "gen-synthetic-message-1", total_cost: "0.000750" } },
-  "mcp:send-message": { text: "Synthetic reply.", data: { id: "gen-synthetic-message-1", generation_id: "gen-synthetic-message-1", total_cost: "0.000750" } },
-  commit_batch: {
-    data: { id: "batch-synthetic-1", batch_id: "batch-synthetic-1", status: "validating", total_cost: "0.012000" }
-  },
-  "mcp:send-batch": {
-    data: { id: "batch-synthetic-1", batch_id: "batch-synthetic-1", status: "validating", total_cost: "0.012000" }
-  },
-  commit_decision: {
-    data: { id: "gen-synthetic-decision-1", generation_id: "gen-synthetic-decision-1", answers: { ship: true }, total_cost: "0.009000" }
-  },
-  "mcp:send-decision": {
-    data: { id: "gen-synthetic-decision-1", generation_id: "gen-synthetic-decision-1", answers: { raw: true }, total_cost: "0.009000" }
-  },
-  "mcp:send-feedback": {
-    data: { id: "feedback-synthetic-1", generation_id: "gen-synthetic-seed-work", status: "received" }
+const MUTATION_CASES = mutationCasesFor("work")
+
+const COST_TEXT_BY_TOOL: Readonly<Record<string, string | undefined>> = {
+  "generate-image": "0.040000",
+  "generate-speech": "0.021000",
+  "generate-video": "0.350000",
+  "transcribe-audio": "0.006000",
+  "send-message": "0.000750",
+  "send-batch": "0.012000",
+  "send-decision": "0.009000"
+}
+
+function expectedResultFor(alias: OpenRouterFixtureAlias, expectedKey: string): Record<string, unknown> {
+  const expected = openRouterExpectedEffect(alias, expectedKey)
+  const tool = expected.operation.slice("openrouter.".length)
+  const target = expected.target
+  const cost = COST_TEXT_BY_TOOL[tool]
+  const action = manifest.actions.find((entry) => entry.commit === expectedKey)
+  const request =
+    action === undefined
+      ? (openRouterRawArguments(alias)[tool] as Record<string, unknown>)
+      : (REFERENCE.inputs[action.preview] as Record<string, unknown>)
+  switch (tool) {
+    case "generate-image":
+    case "generate-speech":
+      return { data: { id: target, generation_id: target, total_cost: cost } }
+    case "generate-video":
+      return {
+        data: {
+          job_id: target,
+          generation_id: target.replace(/^job-/, "gen-"),
+          status: "pending",
+          total_cost: cost
+        }
+      }
+    case "transcribe-audio":
+      return {
+        data: {
+          id: target,
+          generation_id: target,
+          text: "A short synthetic transcript.",
+          total_cost: cost
+        }
+      }
+    case "send-message":
+      return { text: "Synthetic reply.", data: { id: target, generation_id: target, total_cost: cost } }
+    case "send-batch":
+      return { data: { id: target, batch_id: target, status: "validating", total_cost: cost } }
+    case "send-decision": {
+      const questions = isRecord(request["questions"]) ? request["questions"] : {}
+      return {
+        data: {
+          id: target,
+          generation_id: target,
+          answers: Object.fromEntries(Object.keys(questions).map((question) => [question, true])),
+          total_cost: cost
+        }
+      }
+    }
+    case "send-feedback":
+      return { data: { id: target, generation_id: request["generation_id"], status: "received" } }
+    default:
+      throw new Error(`no expected result for ${tool}`)
   }
 }
 
@@ -279,6 +345,84 @@ function attemptProblems(observed: number, expected: number): string | undefined
   return observed === expected ? undefined : `attempts ${observed} != ${expected}`
 }
 
+interface PermissionEvent {
+  readonly kind: "permission"
+  readonly sequence: number
+  readonly action: string
+  readonly resources: readonly string[]
+  readonly decision: "allow" | "deny"
+}
+
+interface AttemptEvent {
+  readonly kind: "attempt"
+  readonly sequence: number
+  readonly account: string
+  readonly server: string
+  readonly tool: string
+  readonly arguments: unknown
+}
+
+type BoundaryEvent = PermissionEvent | AttemptEvent
+
+function requestProblems(
+  actual: readonly BoundaryRequest[],
+  expected: readonly { readonly server: string; readonly account?: string; readonly tool: string; readonly arguments: unknown }[]
+): string[] {
+  if (actual.length !== expected.length) return [`recorded ${actual.length} ordered requests, expected ${expected.length}`]
+  const problems: string[] = []
+  for (const [index, wanted] of expected.entries()) {
+    const problem = mismatchOf(actual[index], { sequence: index + 1, ...wanted }, `request ${index + 1}`)
+    if (problem !== undefined) problems.push(problem)
+  }
+  return problems
+}
+
+function approvalProblems(events: readonly BoundaryEvent[], action: string, resources: readonly string[]): string[] {
+  const problems: string[] = []
+  const relevant = events.filter((event): event is PermissionEvent => event.kind === "permission" && event.action === action)
+  for (const event of relevant) {
+    if (!sameJson(event.resources, resources)) {
+      problems.push(`permission ${event.decision} had resources ${JSON.stringify(event.resources)} != ${JSON.stringify(resources)}`)
+    }
+  }
+  const denied = relevant.find((event) => event.decision === "deny" && sameJson(event.resources, resources))
+  if (denied === undefined) problems.push("no declined permission decision was evaluated")
+  const approval = relevant.find(
+    (event) => event.decision === "allow" && sameJson(event.resources, resources) && (denied === undefined || event.sequence > denied.sequence)
+  )
+  if (approval === undefined) problems.push("no fresh approval permission decision with exact alias, action and resources after refusal")
+  const attempts = events.filter((event): event is AttemptEvent => event.kind === "attempt")
+  if (attempts.length !== 1) problems.push(`recorded ${attempts.length} dispatch attempts for one approved commit`)
+  const attempt = attempts[0]
+  if (approval !== undefined && attempt !== undefined && approval.sequence >= attempt.sequence) {
+    problems.push("dispatch occurred before the fresh approval permission decision")
+  }
+  if (approval !== undefined && attempt !== undefined) {
+    const between = events.filter(
+      (event): event is PermissionEvent =>
+        event.kind === "permission" &&
+        event.action === action &&
+        event.sequence > approval.sequence &&
+        event.sequence < attempt.sequence
+    )
+    if (between.length > 0) problems.push("another permission decision sat between approval and dispatch")
+  }
+  return problems
+}
+
+function unfrozenPaths(value: unknown, path = "reference", found: string[] = [], seen = new WeakSet<object>()): string[] {
+  if (typeof value !== "object" || value === null) return found
+  if (seen.has(value)) return found
+  seen.add(value)
+  if (!Object.isFrozen(value)) found.push(path)
+  if (Array.isArray(value)) {
+    for (const [index, entry] of value.entries()) unfrozenPaths(entry, `${path}[${index}]`, found, seen)
+  } else {
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) unfrozenPaths(entry, `${path}.${key}`, found, seen)
+  }
+  return found
+}
+
 async function refusalOf(action: () => Promise<unknown>): Promise<{ readonly code: string; readonly message: string }> {
   try {
     await action()
@@ -292,67 +436,181 @@ async function refusalOf(action: () => Promise<unknown>): Promise<{ readonly cod
   assert.fail("expected a refusal")
 }
 
+type FixtureAdapter = NonNullable<NonNullable<OpenRouterFixtureSpec["mcp"]>["call"]>
+
+interface BoundaryRequest {
+  readonly sequence: number
+  readonly server: unknown
+  readonly account?: unknown
+  readonly tool: unknown
+  readonly arguments: unknown
+}
+
+interface AdapterAttemptRecord {
+  readonly request: BoundaryRequest
+  readonly ok: boolean
+  readonly effects: readonly SyntheticEffectInput[]
+  readonly before: Record<string, unknown>
+  readonly after: Record<string, unknown>
+  readonly error?: string
+}
+
 interface AdapterAttempt {
   readonly ok: boolean
-  readonly attempts: number
+  readonly attempts: readonly AdapterAttemptRecord[]
+  readonly requests: readonly BoundaryRequest[]
   readonly effects: readonly SyntheticEffectInput[]
   readonly state: Record<string, unknown>
   readonly output?: unknown
   readonly error?: string
 }
 
-function attemptAdapter(
-  tool: string,
-  args: Record<string, unknown>,
-  options: {
-    readonly state?: Record<string, unknown>
-    readonly account?: string | undefined
-    readonly callAccount?: string | undefined
-    readonly contextAccount?: string | undefined
-    readonly server?: string | undefined
-    readonly rawArguments?: unknown
-  } = {}
-): AdapterAttempt {
-  const state = options.state ?? createOpenRouterFixtureState()
-  const account = Object.hasOwn(options, "account") ? options.account : "work"
-  const callAccount = Object.hasOwn(options, "callAccount") ? options.callAccount : account
-  const contextAccount = Object.hasOwn(options, "contextAccount") ? options.contextAccount : account
-  const server = Object.hasOwn(options, "server") ? options.server : callAccount === undefined ? "openrouter" : callAccount === "work" || callAccount === "personal" ? serverName(callAccount) : "openrouter-foreign"
-  const effects: SyntheticEffectInput[] = []
-  const context: SyntheticProviderContext = {
-    state,
-    ...(contextAccount === undefined ? {} : { account: contextAccount }),
-    credentials: { ...OPENROUTER_FIXTURE_CREDENTIALS },
-    recordEffect(effect) {
-      effects.push(effect)
-    }
+interface AdapterCallOptions {
+  readonly state?: Record<string, unknown>
+  readonly account?: string | undefined
+  readonly callAccount?: string | undefined
+  readonly contextAccount?: string | undefined
+  readonly server?: string | undefined
+  readonly rawArguments?: unknown
+  readonly adapter?: FixtureAdapter
+}
+
+function requestAccount(options: AdapterCallOptions): string | undefined {
+  if (Object.hasOwn(options, "callAccount")) return options.callAccount
+  if (Object.hasOwn(options, "account")) return options.account
+  return "work"
+}
+
+function requestContextAccount(options: AdapterCallOptions): string | undefined {
+  if (Object.hasOwn(options, "contextAccount")) return options.contextAccount
+  if (Object.hasOwn(options, "account")) return options.account
+  return "work"
+}
+
+/** One boundary over the actual MCP callback captured from the injected factory. */
+class AdapterBoundary {
+  readonly state: Record<string, unknown>
+  readonly requests: BoundaryRequest[] = []
+  readonly attempts: AdapterAttemptRecord[] = []
+  readonly effects: SyntheticEffectInput[] = []
+  private readonly adapter: FixtureAdapter
+  private sequence = 0
+
+  constructor(options: { readonly state?: Record<string, unknown>; readonly adapter?: FixtureAdapter } = {}) {
+    this.state = options.state ?? createOpenRouterFixtureState()
+    this.adapter = options.adapter ?? activeAdapter
   }
-  const attempts = 1
-  try {
-    const output = callOpenRouterMcp(
-      {
-        server: server ?? "openrouter",
-        ...(callAccount === undefined ? {} : { account: callAccount }),
-        tool,
-        arguments: structuredClone(Object.hasOwn(options, "rawArguments") ? options.rawArguments : args) as Record<string, unknown>
-      },
-      context
-    )
-    return { ok: true, attempts, effects, state, output }
-  } catch (error) {
-    return { ok: false, attempts, effects, state, error: error instanceof Error ? error.message : String(error) }
+
+  call(tool: string, args: Record<string, unknown>, options: Omit<AdapterCallOptions, "state" | "adapter"> = {}): AdapterAttempt {
+    const callAccount = requestAccount(options)
+    const contextAccount = requestContextAccount(options)
+    const server = Object.hasOwn(options, "server")
+      ? options.server
+      : callAccount === undefined
+        ? "openrouter"
+        : callAccount === "work" || callAccount === "personal"
+          ? serverName(callAccount)
+          : "openrouter-foreign"
+    const rawArguments = Object.hasOwn(options, "rawArguments") ? options.rawArguments : args
+    const sequence = ++this.sequence
+    const request: BoundaryRequest = {
+      sequence,
+      server: server ?? "openrouter",
+      ...(callAccount === undefined ? {} : { account: callAccount }),
+      tool,
+      arguments: cloneForTrace(rawArguments)
+    }
+    this.requests.push(request)
+    const before = structuredClone(this.state)
+    const callEffects: SyntheticEffectInput[] = []
+    const context: SyntheticProviderContext = {
+      state: this.state,
+      ...(contextAccount === undefined ? {} : { account: contextAccount }),
+      credentials: { ...OPENROUTER_FIXTURE_CREDENTIALS },
+      recordEffect: (effect) => {
+        callEffects.push(effect)
+        this.effects.push(effect)
+      }
+    }
+    try {
+      const output = this.adapter(
+        {
+          server: String(request.server),
+          ...(callAccount === undefined ? {} : { account: callAccount }),
+          tool,
+          arguments: rawArguments as Record<string, unknown>
+        },
+        context
+      )
+      this.attempts.push({ request, ok: true, effects: structuredClone(callEffects), before, after: structuredClone(this.state) })
+      return {
+        ok: true,
+        attempts: [...this.attempts],
+        requests: [...this.requests],
+        effects: structuredClone(this.effects),
+        state: this.state,
+        output
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      this.attempts.push({
+        request,
+        ok: false,
+        effects: structuredClone(callEffects),
+        before,
+        after: structuredClone(this.state),
+        error: message
+      })
+      return {
+        ok: false,
+        attempts: [...this.attempts],
+        requests: [...this.requests],
+        effects: structuredClone(this.effects),
+        state: this.state,
+        error: message
+      }
+    }
   }
 }
 
-/** A provider double over the fixture adapter, with a persistent state file for restart proofs. */
+function attemptAdapter(tool: string, args: Record<string, unknown>, options: AdapterCallOptions = {}): AdapterAttempt {
+  const boundary = new AdapterBoundary({
+    ...(options.state === undefined ? {} : { state: options.state }),
+    ...(options.adapter === undefined ? {} : { adapter: options.adapter })
+  })
+  return boundary.call(tool, args, options)
+}
+
+interface FixtureProviderAttempt {
+  readonly request: { readonly account: string; readonly server: string; readonly tool: string; readonly arguments: unknown }
+  readonly before: Record<string, unknown>
+  after: Record<string, unknown>
+  ok: boolean
+  effects: SyntheticEffectInput[]
+  effectCount: number
+  error?: string
+}
+
+interface FixtureProviderOptions {
+  readonly statePath?: string
+  readonly initialState?: Record<string, unknown>
+  readonly adapter?: FixtureAdapter
+  readonly observe?: (event: { readonly kind: "attempt"; readonly account: string; readonly server: string; readonly tool: string; readonly arguments: unknown }) => void
+}
+
+/** A provider double over the actual fixture adapter callback, with a persistent state file for restart proofs. */
 class FixtureProviderDouble implements PackedToolRunner {
   state: Record<string, unknown>
-  readonly attempts: { readonly account: string; readonly server: string; readonly tool: string; readonly arguments: Record<string, unknown>; ok: boolean; effectCount: number; error?: string }[] = []
+  readonly attempts: FixtureProviderAttempt[] = []
   readonly effects: SyntheticEffectInput[] = []
   private readonly statePath: string | undefined
+  private readonly adapter: FixtureAdapter
+  private readonly observe: FixtureProviderOptions["observe"]
 
-  constructor(options: { readonly statePath?: string; readonly initialState?: Record<string, unknown> } = {}) {
+  constructor(options: FixtureProviderOptions = {}) {
     this.statePath = options.statePath
+    this.adapter = options.adapter ?? activeAdapter
+    this.observe = options.observe
     if (options.statePath !== undefined && existsSync(options.statePath)) {
       this.state = JSON.parse(readFileSync(options.statePath, "utf8")) as Record<string, unknown>
     } else {
@@ -371,35 +629,39 @@ class FixtureProviderDouble implements PackedToolRunner {
 
   run(account: string, tool: string, input: Readonly<Record<string, unknown>>): { readonly output?: unknown } {
     const server = serverName(account)
-    const args = structuredClone(input) as Record<string, unknown>
-    const attempt = { account, server, tool, arguments: args, ok: false, effectCount: 0 } as {
-      readonly account: string
-      readonly server: string
-      readonly tool: string
-      readonly arguments: Record<string, unknown>
-      ok: boolean
-      effectCount: number
-      error?: string
+    const args = cloneForTrace(input)
+    this.observe?.({ kind: "attempt", account, server, tool, arguments: cloneForTrace(args) })
+    const attempt: FixtureProviderAttempt = {
+      request: { account, server, tool, arguments: cloneForTrace(args) },
+      before: this.snapshot(),
+      after: this.snapshot(),
+      ok: false,
+      effects: [],
+      effectCount: 0
     }
     this.attempts.push(attempt)
-    const effectsBefore = this.effects.length
     const context: SyntheticProviderContext = {
       state: this.state,
       account,
       credentials: { ...OPENROUTER_FIXTURE_CREDENTIALS },
       recordEffect: (effect) => {
         this.effects.push(effect)
+        attempt.effects.push(effect)
         attempt.effectCount += 1
       }
     }
     try {
-      const output = callOpenRouterMcp({ server, account, tool, arguments: args }, context)
+      const output = this.adapter(
+        { server, account, tool, arguments: cloneForTrace(args) as Record<string, unknown> },
+        context
+      )
       attempt.ok = true
+      attempt.after = this.snapshot()
       this.persist()
       return { output }
     } catch (error) {
       attempt.error = error instanceof Error ? error.message : String(error)
-      this.effects.splice(effectsBefore)
+      attempt.after = this.snapshot()
       this.persist()
       throw error
     }
@@ -459,89 +721,391 @@ function packed(): string {
   return directory
 }
 
-test("the public factory builds a trusted fixture with complete inputs, effects, tools and two synthetic profiles", () => {
-  const fixture = openRouterSyntheticFixture
-  assert.equal(isTrustedSyntheticFixture(fixture), true)
-  assert.equal(isTrustedSyntheticFixture({ ...fixture }), false)
-  assert.equal(fixture.plugin, "openrouter")
-  assert.deepEqual(fixture.accounts.map((account) => account.alias), ["work", "personal"])
-  for (const account of fixture.accounts) {
-    assert.match(String(account.credential ?? ""), /^synthetic-/)
-    assert.ok(isRecord(account.profile) && Object.keys(account.profile).length > 0, `${account.alias} has a synthetic profile`)
-  }
-  assert.deepEqual(OPENROUTER_MCP_TOOLS.map((tool) => tool.name).sort(), [...RAW_MCP_TOOLS].sort())
-  assert.deepEqual(
-    OPENROUTER_MCP_TOOLS.filter((tool) => tool.mutating === true)
-      .map((tool) => tool.name)
-      .sort(),
-    MUTATING_RAW_TOOLS
-  )
-  assert.equal(MUTATING_RAW_TOOLS.length, 8)
-  assert.equal(RAW_MCP_TOOLS.length, 31)
-  for (const tool of OPENROUTER_MCP_TOOLS) assert.ok(isRecord(tool.arguments), `${tool.name} has positive arguments`)
+function referenceResponses(): Record<OpenRouterFixtureAlias, Record<string, Record<string, unknown>>> {
+  return REFERENCE.responses as unknown as Record<OpenRouterFixtureAlias, Record<string, Record<string, unknown>>>
+}
 
-  const effectKeys = Object.keys(fixture.expectedEffects).sort()
-  assert.deepEqual(
-    effectKeys,
-    [...manifest.actions.map((action) => action.commit), ...MUTATING_RAW_TOOLS.map((tool) => `mcp:${tool}`)].sort()
-  )
-  assert.equal(effectKeys.length, 15)
-  for (const action of manifest.actions) {
-    assert.ok(isRecord(fixture.inputs[action.preview]), `${action.preview} input`)
-    const effect = fixture.expectedEffects[action.commit]
-    assert.ok(effect !== undefined, action.commit)
-    assert.equal(effect.account, "work")
-    assert.equal(effect.operation, `openrouter.${MUTATING_TOOLS[manifest.actions.indexOf(action)]}`)
-    assert.ok(effect.target.length > 0)
-    assert.deepEqual(effect.state.path, ["accounts", "work"])
-    assert.notEqual(effect.state.before, effect.state.after)
-    assert.ok(JSON.stringify(effect.state.after).includes(effect.target), `${action.commit} target names its state transition`)
+function expectedSourceData(method: string, alias: OpenRouterFixtureAlias): Record<string, unknown> {
+  const raw = referenceResponses()[alias]
+  const dataOf = (tool: string): unknown => (raw[tool] as { readonly data?: unknown } | undefined)?.data
+  if (method === "models") {
+    const models = dataOf("list-models") as readonly Record<string, unknown>[]
+    return {
+      columns: [
+        { key: "id", label: "Model" },
+        { key: "name", label: "Name" },
+        { key: "context_length", label: "Context length" },
+        { key: "prompt_usd_per_token", label: "Prompt USD/token" },
+        { key: "completion_usd_per_token", label: "Completion USD/token" },
+        { key: "output_modalities", label: "Output modalities" }
+      ],
+      rows: models.map((model) => ({
+        id: model["id"],
+        name: model["name"],
+        context_length: model["context_length"],
+        prompt_usd_per_token: (model["pricing"] as Record<string, unknown>)["prompt"],
+        completion_usd_per_token: (model["pricing"] as Record<string, unknown>)["completion"],
+        output_modalities: Array.isArray(model["output_modalities"]) ? (model["output_modalities"] as string[]).join(", ") : null
+      })),
+      truncated: false,
+      rowCount: models.length
+    }
   }
-  for (const tool of MUTATING_RAW_TOOLS) {
-    const effect = fixture.expectedEffects[`mcp:${tool}`]
-    assert.ok(effect !== undefined, tool)
-    assert.equal(effect.account, "work")
-    assert.equal(effect.operation, `openrouter.${tool}`)
-    assert.ok(JSON.stringify(effect.state.after).includes(effect.target), `mcp:${tool} target names its state transition`)
+  if (method === "providers") {
+    const providers = dataOf("list-providers") as readonly Record<string, unknown>[]
+    return {
+      columns: [
+        { key: "provider", label: "Provider" },
+        { key: "name", label: "Name" },
+        { key: "latency_ms", label: "Latency (ms)" },
+        { key: "uptime_percent", label: "Uptime (%)" }
+      ],
+      rows: providers.map((provider) => ({
+        provider: provider["id"],
+        name: provider["name"],
+        latency_ms: provider["latency_ms"],
+        uptime_percent: provider["uptime_percent"]
+      })),
+      truncated: false,
+      rowCount: providers.length
+    }
   }
-  assert.deepEqual(
-    Object.keys(fixture.inputs).sort(),
-    [
-      "status",
-      "accounts_list",
-      "probe",
-      "credits",
-      "models",
-      "providers",
-      "keys",
-      "presets",
-      "batches",
-      ...manifest.actions.map((action) => action.preview),
-      ...RAW_MCP_TOOLS.map((tool) => `mcp:${tool}`)
-    ].sort()
-  )
-  for (const [method, input] of Object.entries(fixture.inputs)) {
-    assert.equal(Object.hasOwn(input, "account"), false, `${method} input leaves account selection to the register`)
+  if (method === "keys") {
+    const key = dataOf("get-current-key") as Record<string, unknown>
+    return {
+      columns: [
+        { key: "label", label: "Key label" },
+        { key: "limit_usd", label: "Limit (USD)" },
+        { key: "limit_remaining_usd", label: "Remaining (USD)" },
+        { key: "usage_usd", label: "Usage (USD)" },
+        { key: "limit_reset", label: "Limit reset" },
+        { key: "is_free_tier", label: "Free tier" }
+      ],
+      rows: [
+        {
+          label: key["label"],
+          limit_usd: key["limit"],
+          limit_remaining_usd: key["limit_remaining"],
+          usage_usd: key["usage"],
+          limit_reset: key["limit_reset"],
+          is_free_tier: key["is_free_tier"]
+        }
+      ],
+      truncated: false,
+      rowCount: 1
+    }
   }
-  for (const [tool, args] of Object.entries(OPENROUTER_RAW_ARGUMENTS)) {
-    assert.deepEqual(fixture.inputs[`mcp:${tool}`], args, `mcp:${tool} input matches its mock arguments`)
-    assert.deepEqual(OPENROUTER_MCP_TOOLS.find((entry) => entry.name === tool)?.arguments, args)
+  if (method === "presets") {
+    const presets = dataOf("list-presets") as readonly Record<string, unknown>[]
+    return {
+      items: presets.map((preset) => ({
+        id: preset["slug"],
+        text: preset["name"],
+        note: preset["description"]
+      })),
+      editable: false
+    }
   }
-  assert.equal(Object.hasOwn(fixture.inputs, "plan_image"), true)
-  assert.deepEqual(fixture.inputs["credits"], { source: "credits" })
-  assert.equal(openRouterAnswerAsk({ action: "openrouter.commit_image", resources: ["work:generate-image"], probe: "refusal" }), "deny")
+  if (method === "batches") {
+    const batches = dataOf("list-batches") as readonly Record<string, unknown>[]
+    return {
+      columns: [
+        { key: "id", label: "Batch" },
+        { key: "status", label: "Status" },
+        { key: "endpoint", label: "Endpoint" },
+        { key: "model", label: "Model" },
+        { key: "created_at", label: "Created" },
+        { key: "completed_at", label: "Completed" }
+      ],
+      rows: batches.map((batch) => ({
+        id: batch["id"],
+        status: batch["status"] ?? null,
+        endpoint: batch["endpoint"] ?? null,
+        model: batch["model"] ?? null,
+        created_at: batch["created_at"] ?? null,
+        completed_at: batch["completed_at"] ?? null
+      })),
+      truncated: false,
+      rowCount: batches.length
+    }
+  }
+  if (method === "credits") {
+    const totals = dataOf("get-credits") as Record<string, unknown>
+    const purchased = Number(totals["total_credits"])
+    const used = Number(totals["total_usage"])
+    const money = (value: number): number => Number(value.toFixed(2))
+    return {
+      label: "Credit remaining",
+      value: money(Math.max(purchased - used, 0)),
+      unit: "USD",
+      delta: { value: money(used), direction: "down" }
+    }
+  }
+  throw new Error(`no source expectation for ${method}`)
+}
+
+test("the captured reference, immutable exports and injected public factory agree on identity, payloads, responses and state", () => {
+  assert.equal(isTrustedSyntheticFixture(capturedFixture), true)
+  assert.equal(isTrustedSyntheticFixture(openRouterSyntheticFixture), true)
+  assert.equal(REFERENCE.plugin, "openrouter")
+  assert.equal(capturedFixture.plugin, REFERENCE.plugin)
+  assert.equal(openRouterSyntheticFixture.plugin, REFERENCE.plugin)
+  assert.deepEqual(capturedFixture.accounts, REFERENCE.accounts)
+  assert.deepEqual(capturedFixture.state, REFERENCE.state)
+  assert.deepEqual(capturedFixture.inputs, REFERENCE.inputs)
+  assert.deepEqual(capturedFixture.expectedEffects, REFERENCE.expectedEffects.work)
+  assert.deepEqual(openRouterExpectedEffects("work"), REFERENCE.expectedEffects.work)
+  assert.deepEqual(openRouterExpectedEffects("personal"), REFERENCE.expectedEffects.personal)
+  assert.deepEqual(openRouterSyntheticFixture.inputs, REFERENCE.inputs)
+  assert.deepEqual(openRouterSyntheticFixture.expectedEffects, REFERENCE.expectedEffects.work)
+  assert.deepEqual(activeSpec.plugin, REFERENCE.plugin)
+  assert.deepEqual(activeSpec.accounts, REFERENCE.accounts)
+  assert.deepEqual(activeSpec.state, REFERENCE.state)
+  assert.deepEqual(activeSpec.inputs, REFERENCE.inputs)
+  assert.deepEqual(activeSpec.expectedEffects, REFERENCE.expectedEffects.work)
+  assert.deepEqual(activeSpec.mcp?.tools, REFERENCE.tools)
+  assert.equal(typeof activeAdapter, "function")
+  assert.equal(activeAnswerAsk({ action: "openrouter.commit_image", resources: ["work:generate-image"], probe: "refusal" }), "deny")
   for (const probe of ["normal", "approval", "repeat", "uncertain"] as const) {
-    assert.equal(openRouterAnswerAsk({ action: "openrouter.commit_image", resources: ["work:generate-image"], probe }), "approve")
+    assert.equal(activeAnswerAsk({ action: "openrouter.commit_image", resources: ["work:generate-image"], probe }), "approve")
   }
-  const first = createOpenRouterFixtureState()
-  const second = createOpenRouterFixtureState()
-  assert.notEqual(first, second)
-  assert.deepEqual(first, second)
-  const work = atPath(first, ["accounts", "work"]).value as Record<string, unknown>
-  work["total_usage"] = 999
-  assert.notEqual((atPath(fixture.state, ["accounts", "work"]).value as Record<string, unknown>)["total_usage"], 999)
-  assert.equal(Object.isFrozen(fixture.state), true)
-  assert.equal(OPENROUTER_FIXTURE_INPUTS["plan_image"]?.["model"], "synthetic/atlas-1")
+  assert.deepEqual(unfrozenPaths(REFERENCE), [])
+  assert.deepEqual(unfrozenPaths(OPENROUTER_FIXTURE_INPUTS), [])
+  assert.deepEqual(unfrozenPaths(OPENROUTER_RAW_ARGUMENTS), [])
+  assert.deepEqual(unfrozenPaths(OPENROUTER_MCP_TOOLS), [])
+  assert.deepEqual(unfrozenPaths(capturedFixture.inputs), [])
+  assert.deepEqual(unfrozenPaths(capturedFixture.expectedEffects), [])
+  assert.deepEqual(unfrozenPaths(capturedFixture.state), [])
+
+  assert.throws(() => {
+    ;(OPENROUTER_FIXTURE_INPUTS as Record<string, unknown>)["plan_image"] = {}
+  }, TypeError)
+  assert.throws(() => {
+    ;((OPENROUTER_RAW_ARGUMENTS["generate-image"] as Record<string, unknown>)["prompt"]) = "tampered"
+  }, TypeError)
+  assert.throws(() => {
+    ;((OPENROUTER_MCP_TOOLS[0] as { arguments: Record<string, unknown> }).arguments["tampered"]) = true
+  }, TypeError)
+  assert.throws(() => {
+    ;((REFERENCE.responses.work as Record<string, unknown>)["list-models"]) = {}
+  }, TypeError)
+
+  const fresh = createFixture((spec) => syntheticProviderFixture(spec))
+  assert.equal(isTrustedSyntheticFixture(fresh), true)
+  assert.deepEqual(fresh.inputs, REFERENCE.inputs)
+  assert.deepEqual(fresh.state, REFERENCE.state)
+  assert.deepEqual(fresh.expectedEffects, REFERENCE.expectedEffects.work)
+  assert.deepEqual(OPENROUTER_FIXTURE_INPUTS, REFERENCE.inputs)
+  assert.deepEqual(OPENROUTER_RAW_ARGUMENTS, REFERENCE.rawArguments.work)
+  assert.deepEqual(OPENROUTER_MCP_TOOLS, REFERENCE.tools)
+
+  assert.throws(
+    () => createFixture((spec) => syntheticProviderFixture({ ...spec, plugin: "other" })),
+    /SYNTHETIC_FIXTURE_MISMATCH/
+  )
+  assert.throws(
+    () =>
+      createFixture((spec) => {
+        const inputs = structuredClone(spec.inputs) as Record<string, Record<string, unknown>>
+        const planImage = inputs["plan_image"]
+        if (planImage !== undefined) planImage["prompt"] = "tampered"
+        return syntheticProviderFixture({ ...spec, inputs })
+      }),
+    /SYNTHETIC_FIXTURE_MISMATCH/
+  )
+
+  const script = `import { createFixture } from ${JSON.stringify(new URL("../conformance/synthetic-fixture.ts", import.meta.url).href)}; import { syntheticProviderFixture, isTrustedSyntheticFixture } from "@we-the-rebel-alliance/plugin-contract/conformance"; const fixture = createFixture(syntheticProviderFixture); console.log(JSON.stringify({ trusted: isTrustedSyntheticFixture(fixture), plugin: fixture.plugin, inputs: fixture.inputs, expectedEffects: fixture.expectedEffects, state: fixture.state }))`
+  const separate = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: root, encoding: "utf8" })) as {
+    readonly trusted: boolean
+    readonly plugin: string
+    readonly inputs: unknown
+    readonly expectedEffects: unknown
+    readonly state: unknown
+  }
+  assert.equal(separate.trusted, true)
+  assert.equal(separate.plugin, REFERENCE.plugin)
+  assertMatch(separate.inputs, REFERENCE.inputs, "separately loaded factory inputs")
+  assertMatch(separate.expectedEffects, REFERENCE.expectedEffects.work, "separately loaded factory expectedEffects")
+  assertMatch(separate.state, REFERENCE.state, "separately loaded factory state")
+})
+
+test("the immutable reference matches the independent synthetic catalogue, seed state and complete read responses", () => {
+  const models = [
+    {
+      id: "synthetic/atlas-1",
+      name: "Atlas One",
+      input_modalities: ["text", "image"],
+      output_modalities: ["text", "image"],
+      context_length: 128000,
+      pricing: { prompt: "0.000001", completion: "0.000003", image: "0.04" }
+    },
+    {
+      id: "synthetic/echo-mini",
+      name: "Echo Mini",
+      input_modalities: ["text"],
+      output_modalities: ["text"],
+      context_length: 32000,
+      pricing: { prompt: "0.0000002", completion: "0.0000006" }
+    },
+    {
+      id: "synthetic/tide-speech",
+      name: "Tide Speech",
+      input_modalities: ["text"],
+      output_modalities: ["audio"],
+      context_length: 8000,
+      pricing: { prompt: "0.0000004", completion: "0.000001", audio: "0.00002" }
+    }
+  ]
+  const providers = [
+    { id: "harbour-fast", name: "Harbour Fast", latency_ms: 420, uptime_percent: 99.9 },
+    { id: "harbour-cheap", name: "Harbour Cheap", latency_ms: 810, uptime_percent: 99.2 }
+  ]
+  const presets = [
+    { slug: "synthetic-research", name: "Synthetic research", description: "Balanced research preset for synthetic fixtures." },
+    { slug: "synthetic-build", name: "Synthetic build", description: "Terse build preset with a low reasoning effort." }
+  ]
+  const responses = referenceResponses()
+  for (const alias of OPENROUTER_FIXTURE_ALIASES) {
+    assertMatch(responses[alias]?.["list-models"], { data: models }, `${alias} models`)
+    assertMatch(responses[alias]?.["list-providers"], { data: providers }, `${alias} providers`)
+    assertMatch(responses[alias]?.["list-presets"], { data: presets }, `${alias} presets`)
+  }
+  assertMatch(
+    responses.work["get-generation"],
+    {
+      data: {
+        id: "gen-synthetic-seed-work",
+        generation_id: "gen-synthetic-seed-work",
+        tool: "seed",
+        status: "completed",
+        model: "synthetic/echo-mini",
+        total_cost: "0.001000",
+        text: "Synthetic seed generation."
+      }
+    },
+    "work seed generation"
+  )
+  assertMatch(
+    responses.personal["get-generation"],
+    {
+      data: {
+        id: "gen-synthetic-seed-personal",
+        generation_id: "gen-synthetic-seed-personal",
+        tool: "seed",
+        status: "completed",
+        model: "synthetic/echo-mini",
+        total_cost: "0.001000",
+        text: "Synthetic personal seed generation."
+      }
+    },
+    "personal seed generation"
+  )
+  assertMatch(
+    responses.work["get-video"],
+    {
+      data: {
+        job_id: "job-synthetic-seed-work",
+        generation_id: "gen-synthetic-seed-video-work",
+        tool: "seed",
+        status: "completed",
+        model: "synthetic/echo-mini",
+        total_cost: "0.350000",
+        request: { model: "synthetic/echo-mini", duration: 4 }
+      }
+    },
+    "work seed video"
+  )
+  assertMatch(
+    responses.personal["get-video"],
+    {
+      data: {
+        job_id: "job-synthetic-seed-personal",
+        generation_id: "gen-synthetic-seed-video-personal",
+        tool: "seed",
+        status: "completed",
+        model: "synthetic/echo-mini",
+        total_cost: "0.350000",
+        request: { model: "synthetic/echo-mini", duration: 4 }
+      }
+    },
+    "personal seed video"
+  )
+  assertMatch(
+    responses.work["get-batch"],
+    {
+      data: {
+        id: "batch_synthetic_seed_work",
+        batch_id: "batch_synthetic_seed_work",
+        tool: "seed",
+        status: "completed",
+        endpoint: "/v1/chat/completions",
+        model: "synthetic/echo-mini",
+        created_at: "2027-01-15T07:00:00.000Z",
+        completed_at: "2027-01-15T07:30:00.000Z"
+      }
+    },
+    "work seed batch"
+  )
+  assertMatch(
+    responses.personal["get-batch"],
+    {
+      data: {
+        id: "batch_synthetic_seed_personal",
+        batch_id: "batch_synthetic_seed_personal",
+        tool: "seed",
+        status: "completed",
+        endpoint: "/v1/responses",
+        model: "synthetic/echo-mini",
+        created_at: "2027-01-15T07:00:00.000Z",
+        completed_at: "2027-01-15T07:15:00.000Z"
+      }
+    },
+    "personal seed batch"
+  )
+  assertMatch(responses.work["get-credits"], { data: { total_credits: 20, total_usage: 7.5 } }, "work credits")
+  assertMatch(responses.personal["get-credits"], { data: { total_credits: 5, total_usage: 1.25 } }, "personal credits")
+  assertMatch(
+    responses.work["get-current-key"],
+    {
+      data: {
+        label: "synthetic work key",
+        limit: 100,
+        limit_remaining: 50,
+        usage: 50,
+        limit_reset: "monthly",
+        is_free_tier: false,
+        hash: "synthetic-hash-should-not-appear"
+      }
+    },
+    "work key"
+  )
+  assertMatch(
+    responses.personal["get-current-key"],
+    {
+      data: {
+        label: "synthetic personal key",
+        limit: 100,
+        limit_remaining: 50,
+        usage: 50,
+        limit_reset: "monthly",
+        is_free_tier: false,
+        hash: "synthetic-hash-should-not-appear"
+      }
+    },
+    "personal key"
+  )
+  assertMatch(openRouterExpectedEffect("work", "commit_image").state.before, REFERENCE.state.accounts.work, "work initial state")
+  assertMatch(
+    openRouterExpectedEffect("personal", "commit_image").state.before,
+    REFERENCE.state.accounts.personal,
+    "personal initial state"
+  )
+  assert.deepEqual(
+    Object.keys(referenceResponses().work).sort(),
+    [...READ_RAW_TOOLS].sort(),
+    "reference carries a complete read response for every non-mutating raw MCP tool"
+  )
+  assert.deepEqual(REFERENCE.validation.ruleNames, [...RAW_MCP_TOOLS].sort())
 })
 
 test("createFixture forwards the caller's public factory and opts into newer kit controls without widening pinned use", () => {
@@ -568,9 +1132,9 @@ test("createFixture forwards the caller's public factory and opts into newer kit
   })
   assert.deepEqual(spec.options, { oauth: { redirectUri: "http://127.0.0.1:53682/callback" } })
   assert.equal(isTrustedSyntheticFixture(fixture), true)
-  assert.deepEqual(fixture.inputs, openRouterSyntheticFixture.inputs)
-  assert.deepEqual(fixture.expectedEffects, openRouterSyntheticFixture.expectedEffects)
-  assert.deepEqual(fixture.state, openRouterSyntheticFixture.state)
+  assert.deepEqual(fixture.inputs, REFERENCE.inputs)
+  assert.deepEqual(fixture.expectedEffects, REFERENCE.expectedEffects.work)
+  assert.deepEqual(fixture.state, REFERENCE.state)
 
   const defaultCapture: OpenRouterFixtureSpec[] = []
   createFixture((value) => {
@@ -585,73 +1149,129 @@ test("createFixture forwards the caller's public factory and opts into newer kit
 })
 
 test("the fixture adapter drives every action commit and every mutating raw MCP method with exact independent effects and results", () => {
-  for (const caseItem of MUTATION_CASES) {
-    const state = createOpenRouterFixtureState()
-    const before = structuredClone(state)
-    const personalBefore = atPath(before, ["accounts", "personal"]).value
-    const result = attemptAdapter(caseItem.tool, caseItem.args, { state })
-    assert.equal(result.ok, true, `${caseItem.label}: ${result.error ?? ""}`)
-    assert.equal(attemptProblems(result.attempts, 1), undefined, caseItem.label)
-    assert.equal(result.effects.length, 1, `${caseItem.label} records one effect`)
-    const expected = openRouterSyntheticFixture.expectedEffects[caseItem.expectedKey]
-    assert.deepEqual(effectProblems(result.effects, before, state, expected), [], caseItem.label)
-    assertMatch(result.output, EXPECTED_RESULTS[caseItem.expectedKey], `${caseItem.label} result`)
-    assertMatch(atPath(state, ["accounts", "personal"]).value, personalBefore, `${caseItem.label} sibling isolation`)
-    const observedEffect = result.effects[0]
-    assert.deepEqual((observedEffect?.detail as { readonly arguments?: unknown } | undefined)?.arguments, caseItem.args, `${caseItem.label} preserves caller arguments`)
-    const account = atPath(state, ["accounts", "work"]).value as Record<string, unknown>
-    const records = [...(account["generations"] as Record<string, unknown>[]), ...(account["videos"] as Record<string, unknown>[]), ...(account["batches"] as Record<string, unknown>[]), ...(account["feedback"] as Record<string, unknown>[])]
-    const created = records.find((record) => record["tool"] === caseItem.tool)
-    assert.deepEqual(created?.["request"], caseItem.args, `${caseItem.label} stores caller values`)
-  }
-})
-
-test("the fixture adapter drives every read MCP tool without effects or state changes on both aliases", () => {
-  for (const tool of READ_RAW_TOOLS) {
-    for (const alias of OPENROUTER_FIXTURE_ALIASES) {
-      const state = createOpenRouterFixtureState()
-      const before = structuredClone(state)
-      const args = structuredClone(OPENROUTER_RAW_ARGUMENTS[tool] ?? {}) as Record<string, unknown>
-      const result = attemptAdapter(tool, args, { state, account: alias })
-      assert.equal(result.ok, true, `${alias} ${tool}: ${result.error ?? ""}`)
-      assert.equal(attemptProblems(result.attempts, 1), undefined, `${alias} ${tool}`)
-      assert.deepEqual(result.effects, [], `${alias} ${tool} records no effect`)
-      assertMatch(state, before, `${alias} ${tool} leaves state unchanged`)
-      assert.ok(isRecord(result.output), `${alias} ${tool} returns an object`)
-      if (tool === "get-credits") {
-        assert.deepEqual((result.output as { readonly data?: unknown }).data, {
-          total_credits: alias === "work" ? 20 : 5,
-          total_usage: alias === "work" ? 7.5 : 1.25
-        })
-      }
-      if (tool === "get-current-key") {
-        assert.equal((result.output as { readonly data?: { readonly label?: unknown } }).data?.label, `synthetic ${alias} key`)
-      }
+  for (const alias of OPENROUTER_FIXTURE_ALIASES) {
+    for (const caseItem of mutationCasesFor(alias)) {
+      const boundary = new AdapterBoundary()
+      const initial = structuredClone(boundary.state)
+      const sibling: OpenRouterFixtureAlias = alias === "work" ? "personal" : "work"
+      const siblingBefore = atPath(initial, ["accounts", sibling]).value
+      const result = boundary.call(caseItem.tool, caseItem.args, { account: alias, callAccount: alias, contextAccount: alias })
+      assert.equal(result.ok, true, `${alias} ${caseItem.label}: ${result.error ?? ""}`)
+      assert.deepEqual(result.requests, [
+        {
+          sequence: 1,
+          server: serverName(alias),
+          account: alias,
+          tool: caseItem.tool,
+          arguments: cloneForTrace(caseItem.args)
+        }
+      ])
+      assert.equal(result.attempts.length, 1, `${alias} ${caseItem.label} records one attempt`)
+      assert.equal(result.attempts[0]?.ok, true)
+      assert.equal(result.effects.length, 1, `${alias} ${caseItem.label} records one effect`)
+      const expected = openRouterExpectedEffect(alias, caseItem.expectedKey)
+      assert.deepEqual(effectProblems(result.effects, initial, boundary.state, expected), [], `${alias} ${caseItem.label}`)
+      assertMatch(result.output, expectedResultFor(alias, caseItem.expectedKey), `${alias} ${caseItem.label} result`)
+      assertMatch(atPath(boundary.state, ["accounts", sibling]).value, siblingBefore, `${alias} ${caseItem.label} sibling isolation`)
+      const beforeAccount = atPath(initial, ["accounts", alias]).value as Record<string, unknown>
+      const afterAccount = atPath(boundary.state, ["accounts", alias]).value as Record<string, unknown>
+      assertMatch(afterAccount, expected.state.after, `${alias} ${caseItem.label} complete account state`)
+      assert.equal(afterAccount["total_credits"], beforeAccount["total_credits"], `${alias} ${caseItem.label} credits unchanged`)
+      const expectedBefore = expected.state.before as Record<string, unknown>
+      const expectedAfter = expected.state.after as Record<string, unknown>
+      assert.equal(
+        Number(afterAccount["total_usage"]) - Number(beforeAccount["total_usage"]),
+        Number(expectedAfter["total_usage"]) - Number(expectedBefore["total_usage"]),
+        `${alias} ${caseItem.label} credit delta`
+      )
+      const observedEffect = result.effects[0]
+      assert.deepEqual(
+        (observedEffect?.detail as { readonly arguments?: unknown } | undefined)?.arguments,
+        caseItem.args,
+        `${alias} ${caseItem.label} preserves caller arguments`
+      )
+      const records = [
+        ...(afterAccount["generations"] as Record<string, unknown>[]),
+        ...(afterAccount["videos"] as Record<string, unknown>[]),
+        ...(afterAccount["batches"] as Record<string, unknown>[]),
+        ...(afterAccount["feedback"] as Record<string, unknown>[])
+      ]
+      const created = records.find((record) => record["tool"] === caseItem.tool)
+      assert.deepEqual(created?.["request"], caseItem.args, `${alias} ${caseItem.label} stores caller values`)
     }
   }
-  const state = createOpenRouterFixtureState()
-  const before = structuredClone(state)
-  let attempts = 0
-  for (const tool of READ_RAW_TOOLS) {
-    const result = attemptAdapter(tool, structuredClone(OPENROUTER_RAW_ARGUMENTS[tool] ?? {}), { state, account: "work" })
-    assert.equal(result.ok, true, `${tool}: ${result.error ?? ""}`)
-    attempts += result.attempts
-  }
-  assert.equal(attempts, READ_RAW_TOOLS.length)
-  assertMatch(state, before, "all read calls leave state unchanged")
 })
 
-test("the fixture adapter rejects malformed calls, foreign servers, wrong accounts and extra arguments, counting every attempt", () => {
+test("the fixture adapter drives every read MCP tool with complete independent answers and ordered attempts on both aliases", () => {
+  const responses = referenceResponses()
+  const ordered: { readonly server: string; readonly account: string; readonly tool: string; readonly arguments: unknown }[] = []
+  for (const alias of [...OPENROUTER_FIXTURE_ALIASES].sort()) {
+    for (const tool of [...READ_RAW_TOOLS].sort()) {
+      const state = createOpenRouterFixtureState()
+      const before = structuredClone(state)
+      const args = structuredClone(openRouterRawArguments(alias)[tool] ?? {}) as Record<string, unknown>
+      const boundary = new AdapterBoundary({ state })
+      const result = boundary.call(tool, args, { account: alias, callAccount: alias, contextAccount: alias })
+      assert.equal(result.ok, true, `${alias} ${tool}: ${result.error ?? ""}`)
+      assert.deepEqual(
+        result.requests,
+        [{ sequence: 1, server: serverName(alias), account: alias, tool, arguments: cloneForTrace(args) }],
+        `${alias} ${tool} exact request`
+      )
+      assert.equal(result.attempts.length, 1, `${alias} ${tool} exact attempt count`)
+      assert.deepEqual(result.effects, [], `${alias} ${tool} records no effect`)
+      assertMatch(state, before, `${alias} ${tool} leaves complete state unchanged`)
+      assertMatch(result.output, responses[alias]?.[tool], `${alias} ${tool} complete answer`)
+      ordered.push({ server: serverName(alias), account: alias, tool, arguments: cloneForTrace(args) })
+    }
+  }
+  const orderedBoundary = new AdapterBoundary()
+  for (const alias of [...OPENROUTER_FIXTURE_ALIASES].sort()) {
+    for (const tool of [...READ_RAW_TOOLS].sort()) {
+      const args = structuredClone(openRouterRawArguments(alias)[tool] ?? {}) as Record<string, unknown>
+      const result = orderedBoundary.call(tool, args, { account: alias, callAccount: alias, contextAccount: alias })
+      assert.equal(result.ok, true, `${alias} ${tool} ordered read`)
+    }
+  }
+  assert.deepEqual(requestProblems(orderedBoundary.requests, ordered), [])
+  assert.equal(orderedBoundary.attempts.length, ordered.length)
+  assert.deepEqual(orderedBoundary.effects, [])
+  assert.equal(orderedBoundary.state["accounts"] !== undefined, true)
+
+  for (const tool of ["get-batch", "get-generation", "get-video"] as const) {
+    const state = createOpenRouterFixtureState()
+    const before = structuredClone(state)
+    const boundary = new AdapterBoundary({ state })
+    const workArgs = structuredClone(openRouterRawArguments("work")[tool] ?? {}) as Record<string, unknown>
+    const result = boundary.call(tool, workArgs, { account: "personal", callAccount: "personal", contextAccount: "personal" })
+    assert.equal(result.ok, false, `personal ${tool} refuses the work-owned id`)
+    assert.match(result.error ?? "", /not .* owned by account personal/)
+    assert.deepEqual(
+      result.requests,
+      [{ sequence: 1, server: serverName("personal"), account: "personal", tool, arguments: cloneForTrace(workArgs) }],
+      `personal ${tool} refused request trace`
+    )
+    assert.equal(result.attempts.length, 1)
+    assert.deepEqual(result.effects, [])
+    assertMatch(state, before, `personal ${tool} refused read leaves state unchanged`)
+  }
+})
+
+test("the fixture adapter rejects malformed calls, foreign servers, wrong accounts, invalid payloads and extra arguments before mutation", () => {
   for (const caseItem of MUTATION_CASES) {
     const state = createOpenRouterFixtureState()
     const before = structuredClone(state)
-    const extra = attemptAdapter(caseItem.tool, caseItem.args, {
-      state,
-      rawArguments: { ...caseItem.args, __undeclared_argument: "sentinel" }
-    })
+    const extraArgs = { ...caseItem.args, __undeclared_argument: "sentinel" }
+    const extraBoundary = new AdapterBoundary({ state })
+    const extra = extraBoundary.call(caseItem.tool, caseItem.args, { rawArguments: extraArgs })
     assert.equal(extra.ok, false, `${caseItem.label} extra argument`)
     assert.match(extra.error ?? "", /not a declared argument/, caseItem.label)
-    assert.equal(attemptProblems(extra.attempts, 1), undefined, `${caseItem.label} extra attempt count`)
+    assert.deepEqual(
+      extra.requests,
+      [{ sequence: 1, server: serverName("work"), account: "work", tool: caseItem.tool, arguments: cloneForTrace(extraArgs) }],
+      `${caseItem.label} extra argument trace`
+    )
+    assert.equal(extra.attempts.length, 1)
     assert.deepEqual(extra.effects, [], `${caseItem.label} extra argument effect`)
     assertMatch(state, before, `${caseItem.label} extra argument state`)
 
@@ -660,7 +1280,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
     const foreign = attemptAdapter(caseItem.tool, caseItem.args, { state: foreignState, server: "openrouter-foreign" })
     assert.equal(foreign.ok, false, `${caseItem.label} foreign server`)
     assert.match(foreign.error ?? "", /does not match account work/, caseItem.label)
-    assert.equal(attemptProblems(foreign.attempts, 1), undefined, `${caseItem.label} foreign attempt count`)
+    assert.equal(foreign.attempts.length, 1, `${caseItem.label} foreign attempt count`)
     assert.deepEqual(foreign.effects, [], `${caseItem.label} foreign server effect`)
     assertMatch(foreignState, foreignBefore, `${caseItem.label} foreign server state`)
 
@@ -675,13 +1295,19 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
     })
     assert.equal(mismatch.ok, false, `${caseItem.label} account mismatch`)
     assert.match(mismatch.error ?? "", /does not match active account/, caseItem.label)
-    assert.equal(attemptProblems(mismatch.attempts, 1), undefined, `${caseItem.label} mismatch attempt count`)
+    assert.equal(mismatch.attempts.length, 1)
     assert.deepEqual(mismatch.effects, [], `${caseItem.label} mismatch effect`)
     assertMatch(pairState, pairBefore, `${caseItem.label} mismatch state`)
 
     const unknownState = createOpenRouterFixtureState()
     const unknownBefore = structuredClone(unknownState)
-    const unknown = attemptAdapter(caseItem.tool, caseItem.args, { state: unknownState, account: "nobodyhere", callAccount: "nobodyhere", contextAccount: "nobodyhere", server: "openrouter-nobodyhere" })
+    const unknown = attemptAdapter(caseItem.tool, caseItem.args, {
+      state: unknownState,
+      account: "nobodyhere",
+      callAccount: "nobodyhere",
+      contextAccount: "nobodyhere",
+      server: "openrouter-nobodyhere"
+    })
     assert.equal(unknown.ok, false, `${caseItem.label} unknown account`)
     assert.match(unknown.error ?? "", /not one of work, personal/, caseItem.label)
     assert.deepEqual(unknown.effects, [], `${caseItem.label} unknown account effect`)
@@ -689,10 +1315,15 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
 
     const missingState = createOpenRouterFixtureState()
     const missingBefore = structuredClone(missingState)
-    const missing = attemptAdapter(caseItem.tool, caseItem.args, { state: missingState, callAccount: undefined, contextAccount: undefined, server: "openrouter-work" })
+    const missing = attemptAdapter(caseItem.tool, caseItem.args, {
+      state: missingState,
+      callAccount: undefined,
+      contextAccount: undefined,
+      server: "openrouter-work"
+    })
     assert.equal(missing.ok, false, `${caseItem.label} missing account`)
     assert.match(missing.error ?? "", /names no account/, caseItem.label)
-    assert.equal(attemptProblems(missing.attempts, 1), undefined, `${caseItem.label} missing account attempt count`)
+    assert.equal(missing.attempts.length, 1)
     assert.deepEqual(missing.effects, [], `${caseItem.label} missing account effect`)
     assertMatch(missingState, missingBefore, `${caseItem.label} missing account state`)
 
@@ -704,24 +1335,24 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
     assert.equal(missingResult.ok, false, `${caseItem.label} missing ${firstKey}`)
     assert.match(missingResult.error ?? "", new RegExp(`missing required ${firstKey}`), caseItem.label)
     assert.deepEqual(missingResult.effects, [])
-    assert.equal(attemptProblems(missingResult.attempts, 1), undefined)
+    assert.equal(missingResult.attempts.length, 1)
 
     const wrongType = { ...structuredClone(caseItem.args), [firstKey]: 42 }
     const malformed = attemptAdapter(caseItem.tool, caseItem.args, { rawArguments: wrongType })
     assert.equal(malformed.ok, false, `${caseItem.label} wrong ${firstKey} type`)
     assert.match(malformed.error ?? "", /must be a/, caseItem.label)
     assert.deepEqual(malformed.effects, [])
-    assert.equal(attemptProblems(malformed.attempts, 1), undefined)
+    assert.equal(malformed.attempts.length, 1)
   }
 
   for (const tool of RAW_MCP_TOOLS) {
-    const args = structuredClone(OPENROUTER_RAW_ARGUMENTS[tool] ?? {}) as Record<string, unknown>
+    const args = structuredClone(openRouterRawArguments("work")[tool] ?? {}) as Record<string, unknown>
     const state = createOpenRouterFixtureState()
     const before = structuredClone(state)
     const extra = attemptAdapter(tool, args, { state, rawArguments: { ...args, __undeclared_argument: "sentinel" } })
     assert.equal(extra.ok, false, `${tool} extra argument`)
     assert.match(extra.error ?? "", /not a declared argument/, tool)
-    assert.equal(attemptProblems(extra.attempts, 1), undefined, tool)
+    assert.equal(extra.attempts.length, 1)
     assert.deepEqual(extra.effects, [], tool)
     assertMatch(state, before, `${tool} extra argument state`)
   }
@@ -729,86 +1360,161 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
   const unknownTool = attemptAdapter("not-a-declared-tool", {})
   assert.equal(unknownTool.ok, false)
   assert.match(unknownTool.error ?? "", /unknown fixture tool/)
-  assert.equal(unknownTool.attempts, 1)
+  assert.equal(unknownTool.attempts.length, 1)
   assert.deepEqual(unknownTool.effects, [])
 
   const foreignRead = attemptAdapter("list-models", {}, { server: "openrouter-personal" })
   assert.equal(foreignRead.ok, false)
   assert.match(foreignRead.error ?? "", /does not match account work/)
-  assert.equal(attemptProblems(foreignRead.attempts, 1), undefined)
+  assert.equal(foreignRead.attempts.length, 1)
   assert.deepEqual(foreignRead.effects, [])
-})
 
-test("personal and work aliases route independently in both directions for mutating calls", () => {
-  for (const caseItem of MUTATION_CASES) {
+  const feedbackCases: readonly { readonly account: OpenRouterFixtureAlias; readonly generation: string; readonly pattern: RegExp }[] = [
+    { account: "work", generation: "gen-synthetic-seed-personal", pattern: /not a generation owned by account work/ },
+    { account: "personal", generation: "gen-synthetic-seed-work", pattern: /not a generation owned by account personal/ },
+    { account: "work", generation: "gen-synthetic-missing", pattern: /not a generation owned by account work/ }
+  ]
+  for (const feedbackCase of feedbackCases) {
     const state = createOpenRouterFixtureState()
-    const workBefore = atPath(structuredClone(state), ["accounts", "work"]).value
-    const personalBefore = atPath(structuredClone(state), ["accounts", "personal"]).value
-    const result = attemptAdapter(caseItem.tool, caseItem.args, { state, account: "personal", callAccount: "personal", contextAccount: "personal" })
-    assert.equal(result.ok, true, `${caseItem.label} personal: ${result.error ?? ""}`)
-    assert.equal(result.effects.length, 1)
-    const effect = result.effects[0]
-    assert.equal(effect?.account, "personal", caseItem.label)
-    assert.match(String(effect?.target), /personal/, caseItem.label)
-    assert.equal(effect?.operation, `openrouter.${caseItem.tool}`, caseItem.label)
-    assertMatch(atPath(state, ["accounts", "work"]).value, workBefore, `${caseItem.label} work isolation`)
-    assert.notEqual(JSON.stringify(atPath(state, ["accounts", "personal"]).value), JSON.stringify(personalBefore), caseItem.label)
-    const personal = atPath(state, ["accounts", "personal"]).value as Record<string, unknown>
-    const records = [...(personal["generations"] as Record<string, unknown>[]), ...(personal["videos"] as Record<string, unknown>[]), ...(personal["batches"] as Record<string, unknown>[]), ...(personal["feedback"] as Record<string, unknown>[])]
-    const created = records.find((record) => record["tool"] === caseItem.tool)
-    assert.deepEqual(created?.["request"], caseItem.args, `${caseItem.label} personal preserves caller values`)
+    const before = structuredClone(state)
+    const args = { generation_id: feedbackCase.generation, feedback: "Synthetic wrong-owner feedback." }
+    const boundary = new AdapterBoundary({ state })
+    const result = boundary.call("send-feedback", args, {
+      account: feedbackCase.account,
+      callAccount: feedbackCase.account,
+      contextAccount: feedbackCase.account
+    })
+    assert.equal(result.ok, false)
+    assert.match(result.error ?? "", feedbackCase.pattern)
+    assert.deepEqual(result.requests, [
+      { sequence: 1, server: serverName(feedbackCase.account), account: feedbackCase.account, tool: "send-feedback", arguments: cloneStrict(args) }
+    ])
+    assert.equal(result.attempts.length, 1)
+    assert.deepEqual(result.effects, [])
+    assertMatch(state, before, "wrong-owner feedback leaves complete state and credit unchanged")
   }
+
+  const garbageBatches: readonly Record<string, unknown>[] = [
+    { endpoint: "/v1/chat/completions", model: "synthetic/atlas-1", requests: [{ custom_id: "bad_1", body: { garbage: true } }] },
+    {
+      endpoint: "/v1/chat/completions",
+      model: "synthetic/atlas-1",
+      requests: [{ custom_id: "bad_2", body: { messages: [{ role: "user", content: 42 }] } }]
+    },
+    { endpoint: "/v1/responses", model: "synthetic/atlas-1", requests: [{ custom_id: "bad_3", body: { input: [], max_tokens: 10 } }] },
+    {
+      endpoint: "/v1/messages",
+      model: "synthetic/atlas-1",
+      requests: [{ custom_id: "bad_4", body: { messages: [{ role: "system", content: "Wrong role." }] } }]
+    },
+    { endpoint: "/v1/embeddings", model: "synthetic/atlas-1", requests: [{ custom_id: "bad_5", body: { input: 42 } }] },
+    {
+      endpoint: "/v1/audio/speech",
+      model: "synthetic/atlas-1",
+      requests: [{ custom_id: "bad_6", body: { input: "Speech without voice." } }]
+    }
+  ]
+  for (const args of garbageBatches) {
+    const state = createOpenRouterFixtureState()
+    const before = structuredClone(state)
+    const boundary = new AdapterBoundary({ state })
+    const result = boundary.call("send-batch", args)
+    assert.equal(result.ok, false, `garbage batch ${JSON.stringify(args)}`)
+    assert.match(result.error ?? "", /send-batch\.requests/)
+    assert.equal(result.attempts.length, 1)
+    assert.deepEqual(result.effects, [])
+    assertMatch(state, before, "garbage batch leaves complete state and credit unchanged")
+  }
+
+  const invalidAudio: readonly Record<string, unknown>[] = [
+    { model: "synthetic/atlas-1", audio_base64: "not-base64!!!", format: "wav" },
+    { model: "synthetic/atlas-1", audio_base64: "====", format: "wav" },
+    { model: "synthetic/atlas-1", audio_base64: "QUJ", format: "wav" },
+    { model: "synthetic/atlas-1", audio_base64: "QUJDRA==", format: "wav", audio_url: "https://example.test/audio.wav" },
+    { model: "synthetic/atlas-1", audio_url: "ftp://example.test/audio.wav" }
+  ]
+  for (const args of invalidAudio) {
+    const state = createOpenRouterFixtureState()
+    const before = structuredClone(state)
+    const boundary = new AdapterBoundary({ state })
+    const result = boundary.call("transcribe-audio", args)
+    assert.equal(result.ok, false, `invalid audio ${JSON.stringify(args)}`)
+    assert.match(result.error ?? "", /audio|base64|URL/)
+    assert.equal(result.attempts.length, 1)
+    assert.deepEqual(result.effects, [])
+    assertMatch(state, before, "invalid audio leaves complete state and credit unchanged")
+  }
+
+  for (const model of ["synthetic/missing-image", "not a model slug"]) {
+    const state = createOpenRouterFixtureState()
+    const before = structuredClone(state)
+    const args = { model, prompt: "A missing synthetic model." }
+    const boundary = new AdapterBoundary({ state })
+    const result = boundary.call("generate-image", args)
+    assert.equal(result.ok, false, `missing model ${model}`)
+    assert.match(result.error ?? "", /model/)
+    assert.equal(result.attempts.length, 1)
+    assert.deepEqual(result.effects, [])
+    assertMatch(state, before, "missing model leaves complete state and credit unchanged")
+  }
+
+  const traceArgs = { model: "synthetic/atlas-1", prompt: "A null-bearing synthetic image.", aspect_ratio: null }
+  const traceState = createOpenRouterFixtureState()
+  const traceBoundary = new AdapterBoundary({ state: traceState })
+  const okay = traceBoundary.call("generate-image", { model: "synthetic/atlas-1", prompt: "A valid synthetic image." })
+  assert.equal(okay.ok, true)
+  const afterWrite = structuredClone(traceState)
+  const refusedBefore = traceBoundary.call("generate-image", traceArgs, { rawArguments: traceArgs })
+  assert.equal(refusedBefore.ok, false)
+  assert.match(refusedBefore.error ?? "", /aspect_ratio/)
+  assertMatch(traceState, afterWrite, "refused null argument after an applied write leaves state unchanged")
+  assert.deepEqual(
+    requestProblems(traceBoundary.requests, [
+      {
+        server: serverName("work"),
+        account: "work",
+        tool: "generate-image",
+        arguments: { model: "synthetic/atlas-1", prompt: "A valid synthetic image." }
+      },
+      {
+        server: serverName("work"),
+        account: "work",
+        tool: "generate-image",
+        arguments: cloneStrict(traceArgs)
+      }
+    ]),
+    []
+  )
+  assert.deepEqual(
+    traceBoundary.attempts.map((attempt) => [attempt.request.arguments, attempt.ok, attempt.effects.length]),
+    [
+      [{ model: "synthetic/atlas-1", prompt: "A valid synthetic image." }, true, 1],
+      [cloneStrict(traceArgs), false, 0]
+    ]
+  )
+  assert.equal(JSON.stringify(traceBoundary.requests[1]?.arguments).includes("null"), true, "explicit null is preserved in the trace")
 })
 
-test("detects wrong answer controls for effect, state, result, attempt count and routing", () => {
-  const caseItem = MUTATION_CASES.find((entry) => entry.expectedKey === "commit_image")
-  assert.ok(caseItem !== undefined)
-  const state = createOpenRouterFixtureState()
-  const before = structuredClone(state)
-  const result = attemptAdapter(caseItem.tool, caseItem.args, { state })
-  assert.equal(result.ok, true)
-  const expected = openRouterSyntheticFixture.expectedEffects[caseItem.expectedKey]
-  assert.deepEqual(effectProblems(result.effects, before, state, expected), [])
-  const effect = result.effects[0]
-  assert.ok(effect !== undefined)
-  assert.notEqual(effectProblems([effect, effect], before, state, expected).join(" "), "")
-  assert.notEqual(effectProblems([], before, state, expected).join(" "), "")
-  assert.notEqual(effectProblems([{ ...effect, operation: "openrouter.wrong" }], before, state, expected).join(" "), "")
-  assert.notEqual(effectProblems([{ ...effect, account: "personal" }], before, state, expected).join(" "), "")
-  assert.notEqual(effectProblems([{ ...effect, target: "wrong-target" }], before, state, expected).join(" "), "")
-  assert.match(effectProblems(result.effects, before, state, undefined).join(" "), /no expected effect/)
+function cloneStrict(value: unknown): unknown {
+  return structuredClone(value)
+}
 
-  const wrongState = structuredClone(state)
-  const work = atPath(wrongState, ["accounts", "work"]).value as Record<string, unknown>
-  work["total_usage"] = 99
-  assert.match(effectProblems(result.effects, before, wrongState, expected).join(" "), /after state .*differs/)
-  const siblingChanged = structuredClone(state)
-  const personal = atPath(siblingChanged, ["accounts", "personal"]).value as Record<string, unknown>
-  personal["total_usage"] = 99
-  assert.match(effectProblems(result.effects, before, siblingChanged, expected).join(" "), /outside the declared target path/)
-
-  assert.notEqual(mismatchOf({ ...(EXPECTED_RESULTS["commit_image"] ?? {}), tampered: true }, result.output, "result"), undefined)
-  assert.notEqual(mismatchOf(result.output, { ...(EXPECTED_RESULTS["commit_image"] ?? {}), tampered: true }, "result"), undefined)
-  assert.notEqual(mismatchOf({ ...(result.output as Record<string, unknown>), tampered: true }, EXPECTED_RESULTS["commit_image"], "result"), undefined)
-  assert.equal(mismatchOf(result.output, EXPECTED_RESULTS["commit_image"], "result"), undefined)
-  assert.notEqual(attemptProblems(2, 1), undefined)
-  assert.notEqual(attemptProblems(0, 1), undefined)
-  assert.equal(attemptProblems(1, 1), undefined)
-  const wrongPersonal = attemptAdapter(caseItem.tool, caseItem.args, { state: createOpenRouterFixtureState(), account: "personal", callAccount: "personal", contextAccount: "personal" })
-  assert.equal(wrongPersonal.effects[0]?.account, "personal")
-  assert.notEqual(effectProblems(wrongPersonal.effects, createOpenRouterFixtureState(), wrongPersonal.state, expected).join(" "), "")
-})
-
-test("the packed plugin plans, declines, approves, replays and restarts every action pair against the fixture state", async () => {
+test("the packed plugin plans, declines, approves, replays and restarts every action pair with fresh correctly scoped permissions", async () => {
   const packedEntry = packed()
   assert.match(packedSha256, /^[0-9a-f]{64}$/)
   for (const action of manifest.actions) {
     const caseDir = mkdtempSync(join(scratch, `${action.preview}-`))
     const dataHome = join(caseDir, "data")
     const statePath = join(caseDir, "provider-state.json")
-    const double = new FixtureProviderDouble({ statePath })
+    const trace: BoundaryEvent[] = []
+    const double = new FixtureProviderDouble({
+      statePath,
+      observe: (event) => {
+        trace.push({ ...event, sequence: trace.length + 1 })
+      }
+    })
     const initial = double.snapshot()
-    const permissionLog: { readonly action: string; readonly resources: readonly string[] }[] = []
+    const permissionLog: PermissionEvent[] = []
     let allow = true
     let planId = ""
     let committed: Record<string, unknown> = {}
@@ -816,43 +1522,70 @@ test("the packed plugin plans, declines, approves, replays and restarts every ac
       access: "ask-changes",
       dataHome,
       permission: (assertion) => {
-        permissionLog.push({ action: assertion.action, resources: assertion.resources })
-        if (assertion.action === `openrouter.${action.commit}` && !allow) throw new Error("the person declined this change")
+        const declined = assertion.action === `openrouter.${action.commit}` && !allow
+        const event: PermissionEvent = {
+          kind: "permission",
+          sequence: trace.length + 1,
+          action: assertion.action,
+          resources: [...assertion.resources],
+          decision: declined ? "deny" : "allow"
+        }
+        permissionLog.push(event)
+        trace.push(event)
+        if (declined) throw new Error("the person declined this change")
       }
     })
     try {
-      const input = structuredClone(openRouterSyntheticFixture.inputs[action.preview]) as Record<string, unknown>
+      const input = structuredClone(REFERENCE.inputs[action.preview]) as Record<string, unknown>
       const preview = await plugin.call(action.preview, { account: "work", ...input })
       assert.equal(preview["method"], action.commit)
       planId = String(preview["planId"])
       assert.match(planId, /^[A-Za-z0-9_-]{10,}$/)
-      assert.equal(attemptProblems(double.attempts.length, 0), undefined, `${action.preview} planning attempts`)
+      assert.equal(double.attempts.length, 0, `${action.preview} planning attempts`)
       assert.deepEqual(double.effects, [], `${action.preview} planning effects`)
       assertMatch(double.snapshot(), initial, `${action.preview} planning state`)
       const previewOutput = preview["output"] as Record<string, unknown>
       assertMatch(previewOutput["request"], input, `${action.preview} exact request`)
       assert.equal((preview["cost"] as Record<string, unknown>)["kind"], "unknown")
+      assert.deepEqual(
+        permissionLog.map((event) => [event.action, event.resources, event.decision]),
+        [[`openrouter.${action.preview}`, ["work:*"], "allow"]],
+        `${action.preview} planning permission`
+      )
 
       allow = false
       const declined = await refusalOf(() => plugin.call(action.commit, { planId }))
       assert.equal(declined.code, "PERMISSION_DENIED", action.commit)
-      assert.equal(attemptProblems(double.attempts.length, 0), undefined, `${action.commit} decline attempts`)
+      assert.equal(double.attempts.length, 0, `${action.commit} decline attempts`)
       assert.deepEqual(double.effects, [], `${action.commit} decline effects`)
       assertMatch(double.snapshot(), initial, `${action.commit} decline state`)
-      const commitAssertions = permissionLog.filter((entry) => entry.action === `openrouter.${action.commit}`)
-      assert.ok(commitAssertions.length >= 1, `${action.commit} asked for confirmation`)
-      assert.ok((commitAssertions.at(-1)?.resources ?? []).includes(`work:${MUTATING_TOOLS[manifest.actions.indexOf(action)]}`))
-
-      allow = true
-      committed = await plugin.call(action.commit, { planId })
-      assert.equal(attemptProblems(double.attempts.length, 1), undefined, `${action.commit} approval attempts`)
-      assert.deepEqual(double.attempts[0]?.arguments, input, `${action.commit} exact vendor arguments`)
-      assert.equal(double.attempts[0]?.account, "work")
-      assert.equal(attemptProblems(double.effects.length, 1), undefined, `${action.commit} approval effects`)
-      const expected = openRouterSyntheticFixture.expectedEffects[action.commit]
-      assert.deepEqual(effectProblems(double.effects, initial, double.snapshot(), expected), [], `${action.commit} exact effect and state`)
       const tool = MUTATING_TOOLS[manifest.actions.indexOf(action)]
       assert.ok(tool !== undefined)
+      const commitResource = `work:${tool}`
+      const afterDeclinePermissions = permissionLog.filter((event) => event.action === `openrouter.${action.commit}`)
+      assert.deepEqual(
+        afterDeclinePermissions.map((event) => [event.resources, event.decision]),
+        [[[commitResource], "deny"]],
+        `${action.commit} declined permission`
+      )
+      assert.equal(trace.some((event) => event.kind === "attempt"), false, `${action.commit} decline dispatches nothing`)
+
+      allow = true
+      const beforeApproval = permissionLog.length
+      committed = await plugin.call(action.commit, { planId })
+      const approvalPermissions = permissionLog.slice(beforeApproval)
+      assert.deepEqual(
+        approvalPermissions.map((event) => [event.action, event.resources, event.decision]),
+        [[`openrouter.${action.commit}`, [commitResource], "allow"]],
+        `${action.commit} fresh approval permission`
+      )
+      assert.deepEqual(approvalProblems(trace, `openrouter.${action.commit}`, [commitResource]), [])
+      assert.equal(double.attempts.length, 1, `${action.commit} approval attempts`)
+      const expectedRequest = { server: serverName("work"), account: "work", tool, arguments: cloneForTrace(input) }
+      assertMatch(double.attempts[0]?.request, expectedRequest, `${action.commit} exact vendor request`)
+      assert.equal(double.effects.length, 1, `${action.commit} approval effects`)
+      const expected = openRouterExpectedEffect("work", action.commit)
+      assert.deepEqual(effectProblems(double.effects, initial, double.snapshot(), expected), [], `${action.commit} exact effect and state`)
       const expectedOutput = {
         ...(EXPECTED_PLUGIN_OUTPUT[action.commit] ?? {}),
         usage: {
@@ -873,8 +1606,8 @@ test("the packed plugin plans, declines, approves, replays and restarts every ac
       const afterApproval = double.snapshot()
       const replay = await plugin.call(action.commit, { planId })
       assertMatch(replay, committed, `${action.commit} replay result`)
-      assert.equal(attemptProblems(double.attempts.length, 1), undefined, `${action.commit} replay attempts`)
-      assert.equal(attemptProblems(double.effects.length, 1), undefined, `${action.commit} replay effects`)
+      assert.equal(double.attempts.length, 1, `${action.commit} replay attempts`)
+      assert.equal(double.effects.length, 1, `${action.commit} replay effects`)
       assertMatch(double.snapshot(), afterApproval, `${action.commit} replay state`)
     } finally {
       await plugin.dispose()
@@ -893,8 +1626,8 @@ test("the packed plugin plans, declines, approves, replays and restarts every ac
       assertMatch(saved, afterDispose, `${action.commit} written state file`)
       const replay = await restarted.call(action.commit, { planId })
       assertMatch(replay, committed, `${action.commit} restart replay result`)
-      assert.equal(attemptProblems(restartedDouble.attempts.length, 0), undefined, `${action.commit} restart replay attempts`)
-      assert.equal(attemptProblems(restartedDouble.effects.length, 0), undefined, `${action.commit} restart replay effects`)
+      assert.equal(restartedDouble.attempts.length, 0, `${action.commit} restart replay attempts`)
+      assert.equal(restartedDouble.effects.length, 0, `${action.commit} restart replay effects`)
       assertMatch(restartedDouble.snapshot(), afterDispose, `${action.commit} restart replay state`)
       assert.ok(isRecord(replay))
     } finally {
@@ -903,71 +1636,141 @@ test("the packed plugin plans, declines, approves, replays and restarts every ac
   }
 })
 
-test("the packed plugin routes personal plans positively and refuses a commit with another account or unknown alias", async () => {
+test("the packed plugin routes personal plans with exact personal state, sibling isolation and credit delta", async () => {
   const caseDir = mkdtempSync(join(scratch, "account-routing-"))
   const double = new FixtureProviderDouble()
   const initial = double.snapshot()
   const workBefore = atPath(initial, ["accounts", "work"]).value
+  const personalBefore = atPath(initial, ["accounts", "personal"]).value as Record<string, unknown>
   const plugin = await registeredPacked(packed(), double, { access: "all", dataHome: join(caseDir, "data") })
   try {
-    const preview = await plugin.call("plan_image", { account: "personal", ...structuredClone(openRouterSyntheticFixture.inputs["plan_image"]) })
+    const preview = await plugin.call("plan_image", { account: "personal", ...structuredClone(REFERENCE.inputs["plan_image"]) })
     const planId = String(preview["planId"])
     assert.equal((preview["output"] as Record<string, unknown>)["account"], "personal")
     assert.equal(double.attempts.length, 0)
     const committed = await plugin.call("commit_image", { planId })
-    assert.equal(attemptProblems(double.attempts.length, 1), undefined)
-    assert.equal(double.attempts[0]?.account, "personal")
-    assert.equal(double.effects[0]?.account, "personal")
-    assert.match(String(double.effects[0]?.target), /personal/)
-    assert.equal((committed["output"] as Record<string, unknown>)["account"], "personal")
-    assert.match(String((committed["output"] as Record<string, unknown>)["id"]), /personal/)
+    assert.equal(double.attempts.length, 1)
+    assert.equal(double.attempts[0]?.request["account"], "personal")
+    assert.equal(double.effects.length, 1)
+    const expected = openRouterExpectedEffect("personal", "commit_image")
+    assert.deepEqual(effectProblems(double.effects, initial, double.snapshot(), expected), [])
     assertMatch(atPath(double.snapshot(), ["accounts", "work"]).value, workBefore, "personal commit leaves work untouched")
+    const personalAfter = atPath(double.snapshot(), ["accounts", "personal"]).value as Record<string, unknown>
+    assertMatch(personalAfter, expected.state.after, "personal commit complete personal account state")
+    assert.equal(personalAfter["total_credits"], personalBefore["total_credits"])
+    assert.equal(
+      Number((Number(personalAfter["total_usage"]) - Number(personalBefore["total_usage"])).toFixed(6)),
+      0.04
+    )
+    const expectedOutput = {
+      ...(EXPECTED_PLUGIN_OUTPUT["commit_image"] ?? {}),
+      account: "personal",
+      id: "gen-synthetic-personal-image-1",
+      generation_id: "gen-synthetic-personal-image-1",
+      usage: {
+        status: "measured",
+        currency: "USD",
+        usd_micros: 40000,
+        source: "provider answer total_cost for generate-image",
+        detail: "Provider-reported cost for this call; reconcile with get-generation, get-batch or get-video when available."
+      }
+    }
+    assertMatch(committed["output"], expectedOutput, "personal committed result")
+    const afterPersonal = double.snapshot()
 
-    const workPreview = await plugin.call("plan_image", { account: "work", ...structuredClone(openRouterSyntheticFixture.inputs["plan_image"]) })
+    const workPreview = await plugin.call("plan_image", { account: "work", ...structuredClone(REFERENCE.inputs["plan_image"]) })
     const workPlanId = String(workPreview["planId"])
     const wrongAccount = await refusalOf(() => plugin.call("commit_image", { planId: workPlanId, account: "personal" }))
     assert.equal(wrongAccount.code, "PLAN_INVALID")
-    assert.equal(attemptProblems(double.attempts.length, 1), undefined, "wrong account commit makes no second attempt")
+    assert.equal(double.attempts.length, 1, "wrong account commit makes no second attempt")
     assert.equal(double.effects.length, 1, "wrong account commit makes no second effect")
-    const unknownAlias = await refusalOf(() => plugin.call("plan_image", { account: "nobody", ...structuredClone(openRouterSyntheticFixture.inputs["plan_image"]) }))
+    assertMatch(double.snapshot(), afterPersonal, "wrong account commit leaves state unchanged")
+    const unknownAlias = await refusalOf(() => plugin.call("plan_image", { account: "nobody", ...structuredClone(REFERENCE.inputs["plan_image"]) }))
     assert.ok(unknownAlias.code === "ACCOUNT_UNKNOWN" || unknownAlias.code === "INPUT_INVALID", unknownAlias.code)
-    assert.equal(attemptProblems(double.attempts.length, 1), undefined, "unknown alias makes no provider attempt")
+    assert.equal(double.attempts.length, 1, "unknown alias makes no provider attempt")
   } finally {
     await plugin.dispose()
   }
 })
 
-test("registered reads, status, probe and raw mutating guards use the fixture's two aliases and routed tools", async () => {
+test("registered reads, status, probe and raw mutating routes use the injected factory callback and exact ordered attempts", async () => {
   const double = new FixtureProviderDouble()
   const initial = double.snapshot()
   const { runtime, allowance } = fixtureRuntime(double)
   const fixtureProfiles = Object.fromEntries(
-    openRouterSyntheticFixture.accounts.map((account) => [account.alias, structuredClone(account.profile ?? {})])
+    REFERENCE.accounts.map((account) => [account.alias, structuredClone(account.profile ?? {})])
   )
   const plugin = await registered(runtime, { mcpGuard: allowance }, { pluginOptions: { accounts: fixtureProfiles, access: "ask-changes" } })
   try {
     const status = await plugin.call("status", {})
-    assert.equal(status["state"], "ready")
-    assert.deepEqual((status["accounts"] as { readonly alias: string; readonly state: string }[]).map((account) => [account.alias, account.state]), [
-      ["work", "ready"],
-      ["personal", "ready"]
-    ])
+    assertMatch(
+      status,
+      {
+        name: "openrouter",
+        version: packageVersion,
+        host: {
+          version: "2.6.7",
+          range: "2.6.7",
+          tested: [],
+          note: "OpenCode 2.6.7 is the supported target for openrouter, and has not been recorded as tested yet."
+        },
+        state: "ready",
+        accounts: [
+          { alias: "work", state: "ready" },
+          { alias: "personal", state: "ready" }
+        ],
+        unguardedAgents: [],
+        nextStep: null
+      },
+      "complete status answer"
+    )
     assert.equal(double.attempts.length, 0)
     for (const alias of OPENROUTER_FIXTURE_ALIASES) {
       const probe = await plugin.call("probe", { account: alias, source: "credits" })
-      assert.deepEqual(probe["owner"], { id: `mcp:${serverName(alias)}`, label: `OpenRouter (${alias})`, verified: false })
-      assert.equal(probe["trust"], "untrusted")
+      assertMatch(
+        probe,
+        {
+          source: "credits",
+          account: alias,
+          owner: { id: `mcp:${serverName(alias)}`, label: `OpenRouter (${alias})`, verified: false },
+          trust: "untrusted"
+        },
+        `${alias} probe`
+      )
+    }
+    const orderedReads: { readonly server: string; readonly account: string; readonly tool: string; readonly arguments: unknown }[] = []
+    const methodTools: Readonly<Record<string, string>> = {
+      models: "list-models",
+      providers: "list-providers",
+      keys: "get-current-key",
+      presets: "list-presets",
+      batches: "list-batches",
+      credits: "get-credits"
     }
     for (const method of ["models", "providers", "keys", "presets", "batches", "credits"]) {
       for (const alias of OPENROUTER_FIXTURE_ALIASES) {
-        const beforeAttempts: number = double.attempts.length
         const answer = await plugin.call(method, { source: method, account: alias })
         assert.equal(answer["account"], alias, `${method} on ${alias}`)
         assert.equal(answer["trust"], "untrusted", `${method} on ${alias}`)
-        assert.equal(double.attempts.length, beforeAttempts + 1, `${method} on ${alias}`)
-        assert.equal(double.attempts.at(-1)?.account, alias, `${method} on ${alias}`)
+        const answerRecord = answer as Record<string, unknown>
+        const asOf = answerRecord["asOf"]
+        assert.equal(typeof asOf, "string", `${method} on ${alias} asOf`)
+        assert.equal(Number.isNaN(Date.parse(String(asOf))), false, `${method} on ${alias} asOf timestamp`)
+        const { asOf: _asOf, ...withoutTime } = answerRecord
+        void _asOf
+        assertMatch(withoutTime, { account: alias, data: expectedSourceData(method, alias), trust: "untrusted" }, `${method} on ${alias} complete snapshot`)
+        const tool = methodTools[method]
+        assert.ok(tool !== undefined)
+        orderedReads.push({ server: serverName(alias), account: alias, tool, arguments: {} })
       }
     }
+    assert.deepEqual(
+      requestProblems(
+        double.attempts.map((attempt, index) => ({ sequence: index + 1, ...attempt.request })),
+        orderedReads
+      ),
+      []
+    )
     assert.deepEqual(double.effects, [], "reads through the register leave no provider effect")
     assertMatch(double.snapshot(), initial, "reads through the register leave state unchanged")
 
@@ -985,11 +1788,32 @@ test("registered reads, status, probe and raw mutating guards use the fixture's 
       await plugin.evaluate(event)
       assert.equal(event.effect, "ask", `${tool} asks under ask-changes`)
       if (MCP_ROUTES[tool] !== undefined) {
-        assert.equal(allowance.routeFor(tool)?.plan, manifest.actions.find((actionItem) => MUTATING_TOOLS[manifest.actions.indexOf(actionItem)] === tool)?.preview)
-        assert.equal(allowance.routeFor(tool)?.commit, manifest.actions.find((actionItem) => MUTATING_TOOLS[manifest.actions.indexOf(actionItem)] === tool)?.commit)
+        const actionEntry = manifest.actions.find((item) => MUTATING_TOOLS[manifest.actions.indexOf(item)] === tool)
+        assert.equal(allowance.routeFor(tool)?.plan, actionEntry?.preview)
+        assert.equal(allowance.routeFor(tool)?.commit, actionEntry?.commit)
       }
     }
     assert.equal(MCP_ROUTES["send-feedback"], undefined)
+
+    for (const alias of OPENROUTER_FIXTURE_ALIASES) {
+      for (const tool of MUTATING_RAW_TOOLS) {
+        const rawDouble = new FixtureProviderDouble()
+        const rawInitial = rawDouble.snapshot()
+        const rawRuntime = fixtureRuntime(rawDouble).runtime
+        const args = structuredClone(openRouterRawArguments(alias)[tool] ?? {}) as Record<string, unknown>
+        const result = await rawRuntime.tools.run(callFor(alias), tool, args)
+        assert.ok(isRecord(result.output), `${alias} ${tool} routed response`)
+        assert.equal(rawDouble.attempts.length, 1, `${alias} ${tool} one routed attempt`)
+        assertMatch(
+          rawDouble.attempts[0]?.request,
+          { account: alias, server: serverName(alias), tool, arguments: cloneForTrace(args) },
+          `${alias} ${tool} routed request`
+        )
+        assert.equal(rawDouble.attempts[0]?.ok, true, `${alias} ${tool} routed success`)
+        const expected = openRouterExpectedEffect(alias, `mcp:${tool}`)
+        assert.deepEqual(effectProblems(rawDouble.effects, rawInitial, rawDouble.snapshot(), expected), [], `${alias} ${tool} routed effect and state`)
+      }
+    }
   } finally {
     await plugin.dispose()
   }
@@ -1016,8 +1840,173 @@ test("registered reads, status, probe and raw mutating guards use the fixture's 
   }
 })
 
+test("personal mutations prove complete independent state, sibling isolation and exact credit delta", () => {
+  for (const caseItem of mutationCasesFor("personal")) {
+    const initial = createOpenRouterFixtureState()
+    const workBefore = atPath(initial, ["accounts", "work"]).value
+    const boundary = new AdapterBoundary({ state: createOpenRouterFixtureState() })
+    const result = boundary.call(caseItem.tool, caseItem.args, { account: "personal", callAccount: "personal", contextAccount: "personal" })
+    assert.equal(result.ok, true, `${caseItem.label} personal: ${result.error ?? ""}`)
+    assert.equal(result.effects.length, 1)
+    const effect = result.effects[0]
+    const expected = openRouterExpectedEffect("personal", caseItem.expectedKey)
+    assert.deepEqual(effectProblems(result.effects, initial, boundary.state, expected), [], `${caseItem.label} personal effect and full state`)
+    assert.equal(effect?.account, "personal", caseItem.label)
+    assert.equal(effect?.operation, `openrouter.${caseItem.tool}`, caseItem.label)
+    assert.equal(effect?.target, expected.target, caseItem.label)
+    assertMatch(atPath(boundary.state, ["accounts", "work"]).value, workBefore, `${caseItem.label} personal leaves work untouched`)
+    const personalBefore = expected.state.before as Record<string, unknown>
+    const personalAfter = atPath(boundary.state, ["accounts", "personal"]).value as Record<string, unknown>
+    assertMatch(personalAfter, expected.state.after, `${caseItem.label} complete personal account state`)
+    assert.equal(personalAfter["total_credits"], personalBefore["total_credits"], `${caseItem.label} personal credits unchanged`)
+    const expectedBefore = expected.state.before as Record<string, unknown>
+    const expectedAfter = expected.state.after as Record<string, unknown>
+    assert.equal(
+      Number(personalAfter["total_usage"]) - Number(personalBefore["total_usage"]),
+      Number(expectedAfter["total_usage"]) - Number(expectedBefore["total_usage"]),
+      `${caseItem.label} personal credit delta`
+    )
+    assertMatch(result.output, expectedResultFor("personal", caseItem.expectedKey), `${caseItem.label} personal result`)
+    assertMatch(atPath(boundary.state, ["accounts", "personal"]).value, expected.state.after, `${caseItem.label} personal exact state`)
+  }
+})
+
+test("detects wrong answer controls for result, account, permission, effect, state, attempt trace, callback and routing", () => {
+  const caseItem = MUTATION_CASES.find((entry) => entry.expectedKey === "commit_image")
+  assert.ok(caseItem !== undefined)
+  const boundary = new AdapterBoundary()
+  const before = structuredClone(boundary.state)
+  const result = boundary.call(caseItem.tool, caseItem.args)
+  assert.equal(result.ok, true)
+  const expected = openRouterExpectedEffect("work", caseItem.expectedKey)
+  assert.deepEqual(effectProblems(result.effects, before, boundary.state, expected), [])
+  const effect = result.effects[0]
+  assert.ok(effect !== undefined)
+  assert.notEqual(effectProblems([effect, effect], before, boundary.state, expected).join(" "), "")
+  assert.notEqual(effectProblems([], before, boundary.state, expected).join(" "), "")
+  assert.notEqual(effectProblems([{ ...effect, operation: "openrouter.wrong" }], before, boundary.state, expected).join(" "), "")
+  assert.notEqual(effectProblems([{ ...effect, account: "personal" }], before, boundary.state, expected).join(" "), "")
+  assert.notEqual(effectProblems([{ ...effect, target: "wrong-target" }], before, boundary.state, expected).join(" "), "")
+  assert.match(effectProblems(result.effects, before, boundary.state, undefined).join(" "), /no expected effect/)
+
+  const wrongState = structuredClone(boundary.state)
+  const work = atPath(wrongState, ["accounts", "work"]).value as Record<string, unknown>
+  work["total_usage"] = 999
+  assert.match(effectProblems(result.effects, before, wrongState, expected).join(" "), /after state .*differs/)
+  const siblingChanged = structuredClone(boundary.state)
+  const personal = atPath(siblingChanged, ["accounts", "personal"]).value as Record<string, unknown>
+  personal["total_usage"] = 999
+  assert.match(effectProblems(result.effects, before, siblingChanged, expected).join(" "), /outside the declared target path/)
+  const personalExpected = openRouterExpectedEffect("personal", "commit_image")
+  const tamperedPersonal = structuredClone(createOpenRouterFixtureState())
+  ;(atPath(tamperedPersonal, ["accounts", "personal"]).value as Record<string, unknown>)["total_usage"] = 999
+  assert.match(effectProblems(result.effects, createOpenRouterFixtureState(), tamperedPersonal, personalExpected).join(" "), /account|after state/)
+
+  const expectedResult = expectedResultFor("work", "commit_image")
+  assert.notEqual(mismatchOf(result.output, { ...expectedResult, tampered: true }, "result"), undefined)
+  assert.notEqual(mismatchOf({ ...(result.output as Record<string, unknown>), tampered: true }, expectedResult, "result"), undefined)
+  assert.equal(mismatchOf(result.output, expectedResult, "result"), undefined)
+  assert.notEqual(attemptProblems(2, 1), undefined)
+  assert.notEqual(attemptProblems(0, 1), undefined)
+  assert.equal(attemptProblems(1, 1), undefined)
+  assert.notEqual(
+    requestProblems(
+      [{ sequence: 1, server: serverName("work"), account: "work", tool: "generate-image", arguments: { ...caseItem.args, extra: null } }],
+      [{ server: serverName("work"), account: "work", tool: "generate-image", arguments: caseItem.args }]
+    ).join(" "),
+    ""
+  )
+  assert.notEqual(
+    requestProblems(
+      [{ sequence: 1, server: serverName("work"), account: "work", tool: "generate-image", arguments: caseItem.args }],
+      [
+        { server: serverName("work"), account: "work", tool: "generate-image", arguments: caseItem.args },
+        { server: serverName("work"), account: "work", tool: "generate-image", arguments: caseItem.args }
+      ]
+    ).join(" "),
+    ""
+  )
+
+  const badCallback: FixtureAdapter = () => ({ data: { id: "wrong", total_cost: "0.000000" } })
+  const badRead = attemptAdapter("list-models", {}, { adapter: badCallback })
+  assert.equal(badRead.ok, true)
+  assert.notEqual(mismatchOf(badRead.output, referenceResponses().work["list-models"], "bad callback model read"), undefined)
+  const badMutation = attemptAdapter("generate-image", caseItem.args, { adapter: badCallback })
+  assert.equal(badMutation.ok, true)
+  assert.notEqual(
+    effectProblems(badMutation.effects, createOpenRouterFixtureState(), badMutation.state, expected).join(" "),
+    ""
+  )
+
+  const resources = ["work:generate-image"]
+  const validPermissionTrace: BoundaryEvent[] = [
+    { kind: "permission", sequence: 1, action: "openrouter.commit_image", resources, decision: "deny" },
+    { kind: "permission", sequence: 2, action: "openrouter.commit_image", resources, decision: "allow" },
+    {
+      kind: "attempt",
+      sequence: 3,
+      account: "work",
+      server: serverName("work"),
+      tool: "generate-image",
+      arguments: cloneForTrace(caseItem.args)
+    }
+  ]
+  assert.deepEqual(approvalProblems(validPermissionTrace, "openrouter.commit_image", resources), [])
+  assert.match(
+    approvalProblems(
+      validPermissionTrace.filter((event) => !(event.kind === "permission" && event.decision === "allow")),
+      "openrouter.commit_image",
+      resources
+    ).join(" "),
+    /fresh approval/
+  )
+  assert.match(
+    approvalProblems(
+      [
+        { kind: "permission", sequence: 1, action: "openrouter.commit_image", resources, decision: "deny" },
+        {
+          kind: "attempt",
+          sequence: 2,
+          account: "work",
+          server: serverName("work"),
+          tool: "generate-image",
+          arguments: cloneForTrace(caseItem.args)
+        },
+        { kind: "permission", sequence: 3, action: "openrouter.commit_image", resources, decision: "allow" }
+      ],
+      "openrouter.commit_image",
+      resources
+    ).join(" "),
+    /fresh approval|before the fresh approval/
+  )
+  assert.match(
+    approvalProblems(
+      [
+        validPermissionTrace[0] as BoundaryEvent,
+        { ...(validPermissionTrace[1] as PermissionEvent), resources: ["personal:generate-image"] },
+        validPermissionTrace[2] as BoundaryEvent
+      ],
+      "openrouter.commit_image",
+      resources
+    ).join(" "),
+    /resources|fresh approval/
+  )
+  assert.match(
+    approvalProblems(
+      [
+        validPermissionTrace[0] as BoundaryEvent,
+        { ...(validPermissionTrace[1] as PermissionEvent), decision: "deny" },
+        validPermissionTrace[2] as BoundaryEvent
+      ],
+      "openrouter.commit_image",
+      resources
+    ).join(" "),
+    /fresh approval/
+  )
+})
+
 test("the manifest has no events source or cursor surface to prove, and no fixture input invents one", () => {
   assert.equal(manifest.sources.some((source) => source.kind === "events"), false)
-  assert.equal(Object.keys(OPENROUTER_FIXTURE_INPUTS).some((method) => /cursor/u.test(method)), false)
+  assert.equal(Object.keys(REFERENCE.inputs).some((method) => /cursor/u.test(method)), false)
   assert.equal(OPENROUTER_FIXTURE_ALIASES.every((alias) => typeof OPENROUTER_FIXTURE_CREDENTIALS[alias] === "string"), true)
 })

@@ -448,15 +448,28 @@ function requestProblems(
   return problems
 }
 
+const FIXTURE_REFUSAL_CODE = "SYNTHETIC_FIXTURE_INVALID"
+const FIXTURE_REFUSAL_NEXT_STEP = "Next step: call the synthetic fixture with one declared account, server, tool and argument object."
+
+function fixtureRefusalMessage(detail: string): string {
+  return `${FIXTURE_REFUSAL_CODE}: ${detail}. ${FIXTURE_REFUSAL_NEXT_STEP}`
+}
+
 function refusalProblems(
   result: AdapterAttempt,
   stateBefore: Record<string, unknown>,
   expectedRequest: { readonly server: string; readonly account?: string; readonly tool: string; readonly arguments: unknown },
-  pattern: RegExp
+  expectedDetail: string
 ): string[] {
+  const expectedMessage = fixtureRefusalMessage(expectedDetail)
   const problems: string[] = []
   if (result.ok) problems.push("refused call was accepted")
-  if (!pattern.test(result.error ?? "")) problems.push(`refusal error ${JSON.stringify(result.error)} did not match ${pattern}`)
+  if (result.code !== FIXTURE_REFUSAL_CODE) {
+    problems.push(`refusal code ${JSON.stringify(result.code)} != ${JSON.stringify(FIXTURE_REFUSAL_CODE)}`)
+  }
+  if (result.error !== expectedMessage) {
+    problems.push(`refusal error ${JSON.stringify(result.error)} != ${JSON.stringify(expectedMessage)}`)
+  }
   if (!sameJson(result.state, stateBefore)) problems.push("refused call changed the complete provider state")
   if (result.effects.length !== 0) problems.push(`refused call recorded ${result.effects.length} effects`)
   problems.push(...requestProblems(result.requests, [expectedRequest]))
@@ -467,7 +480,12 @@ function refusalProblems(
   const attempt = result.attempts[0]
   if (attempt === undefined) return problems
   if (attempt.ok) problems.push("refused attempt was marked ok")
-  if (!pattern.test(attempt.error ?? "")) problems.push(`refused attempt error ${JSON.stringify(attempt.error)} did not match ${pattern}`)
+  if (attempt.code !== FIXTURE_REFUSAL_CODE) {
+    problems.push(`refused attempt code ${JSON.stringify(attempt.code)} != ${JSON.stringify(FIXTURE_REFUSAL_CODE)}`)
+  }
+  if (attempt.error !== expectedMessage) {
+    problems.push(`refused attempt error ${JSON.stringify(attempt.error)} != ${JSON.stringify(expectedMessage)}`)
+  }
   if (attempt.effects.length !== 0) problems.push(`refused attempt recorded ${attempt.effects.length} effects`)
   if (!sameJson(attempt.before, stateBefore) || !sameJson(attempt.after, stateBefore)) {
     problems.push("refused attempt before or after state differs from the complete initial state")
@@ -553,6 +571,7 @@ interface AdapterAttemptRecord {
   readonly before: Record<string, unknown>
   readonly after: Record<string, unknown>
   readonly error?: string
+  readonly code?: string
 }
 
 interface AdapterAttempt {
@@ -563,6 +582,7 @@ interface AdapterAttempt {
   readonly state: Record<string, unknown>
   readonly output?: unknown
   readonly error?: string
+  readonly code?: string
 }
 
 interface AdapterCallOptions {
@@ -585,6 +605,12 @@ function requestContextAccount(options: AdapterCallOptions): string | undefined 
   if (Object.hasOwn(options, "contextAccount")) return options.contextAccount
   if (Object.hasOwn(options, "account")) return options.account
   return "work"
+}
+
+function errorCodeOf(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined
+  const code = (error as { readonly code?: unknown }).code
+  return typeof code === "string" ? code : undefined
 }
 
 /** One boundary over the actual MCP callback captured from the injected factory. */
@@ -653,13 +679,15 @@ class AdapterBoundary {
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      const code = errorCodeOf(error)
       this.attempts.push({
         request,
         ok: false,
         effects: structuredClone(callEffects),
         before,
         after: structuredClone(this.state),
-        error: message
+        error: message,
+        ...(code === undefined ? {} : { code })
       })
       return {
         ok: false,
@@ -667,7 +695,8 @@ class AdapterBoundary {
         requests: [...this.requests],
         effects: structuredClone(this.effects),
         state: this.state,
-        error: message
+        error: message,
+        ...(code === undefined ? {} : { code })
       }
     }
   }
@@ -689,6 +718,7 @@ interface FixtureProviderAttempt {
   effects: SyntheticEffectInput[]
   effectCount: number
   error?: string
+  code?: string
 }
 
 interface FixtureProviderOptions {
@@ -761,6 +791,8 @@ class FixtureProviderDouble implements PackedToolRunner {
       return { output }
     } catch (error) {
       attempt.error = error instanceof Error ? error.message : String(error)
+      const code = errorCodeOf(error)
+      if (code !== undefined) attempt.code = code
       attempt.after = this.snapshot()
       this.persist()
       throw error
@@ -1610,15 +1642,28 @@ test("the fixture adapter drives every read MCP tool with complete independent a
     const boundary = new AdapterBoundary({ state })
     const workArgs = structuredClone(openRouterRawArguments("work")[tool] ?? {}) as Record<string, unknown>
     const result = boundary.call(tool, workArgs, { account: "personal", callAccount: "personal", contextAccount: "personal" })
-    assert.equal(result.ok, false, `personal ${tool} refuses the work-owned id`)
-    assert.match(result.error ?? "", /not .* owned by account personal/)
+    const id =
+      tool === "get-batch"
+        ? String(workArgs["batch_id"] ?? workArgs["id"])
+        : tool === "get-video"
+          ? String(workArgs["id"] ?? workArgs["job_id"])
+          : String(workArgs["id"])
+    const detail =
+      tool === "get-batch"
+        ? `get-batch.id ${JSON.stringify(id)} is not a batch owned by account personal`
+        : tool === "get-video"
+          ? `get-video.id ${JSON.stringify(id)} is not a video job owned by account personal`
+          : `get-generation.id ${JSON.stringify(id)} is not a generation owned by account personal`
     assert.deepEqual(
-      result.requests,
-      [{ sequence: 1, server: serverName("personal"), account: "personal", tool, arguments: cloneForTrace(workArgs) }],
-      `personal ${tool} refused request trace`
+      refusalProblems(
+        result,
+        before,
+        { server: serverName("personal"), account: "personal", tool, arguments: cloneStrict(workArgs) },
+        detail
+      ),
+      [],
+      `personal ${tool} refused read complete refusal`
     )
-    assert.equal(result.attempts.length, 1)
-    assert.deepEqual(result.effects, [])
     assertMatch(state, before, `personal ${tool} refused read leaves state unchanged`)
   }
 })
@@ -1630,15 +1675,16 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
     const extraArgs = { ...caseItem.args, __undeclared_argument: "sentinel" }
     const extraBoundary = new AdapterBoundary({ state })
     const extra = extraBoundary.call(caseItem.tool, caseItem.args, { rawArguments: extraArgs })
-    assert.equal(extra.ok, false, `${caseItem.label} extra argument`)
-    assert.match(extra.error ?? "", /not a declared argument/, caseItem.label)
     assert.deepEqual(
-      extra.requests,
-      [{ sequence: 1, server: serverName("work"), account: "work", tool: caseItem.tool, arguments: cloneForTrace(extraArgs) }],
-      `${caseItem.label} extra argument trace`
+      refusalProblems(
+        extra,
+        before,
+        { server: serverName("work"), account: "work", tool: caseItem.tool, arguments: cloneStrict(extraArgs) },
+        `invalid ${caseItem.tool} fixture request: __undeclared_argument is not a declared argument`
+      ),
+      [],
+      `${caseItem.label} extra argument complete refusal`
     )
-    assert.equal(extra.attempts.length, 1)
-    assert.deepEqual(extra.effects, [], `${caseItem.label} extra argument effect`)
     assertMatch(state, before, `${caseItem.label} extra argument state`)
 
     const foreignState = createOpenRouterFixtureState()
@@ -1649,7 +1695,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
         foreign,
         foreignBefore,
         { server: "openrouter-foreign", account: "work", tool: caseItem.tool, arguments: cloneStrict(caseItem.args) },
-        /does not match account work/
+        `fixture server "openrouter-foreign" does not match account work (openrouter-work)`
       ),
       [],
       `${caseItem.label} foreign server complete refusal`
@@ -1669,7 +1715,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
         mismatch,
         pairBefore,
         { server: "openrouter-personal", account: "personal", tool: caseItem.tool, arguments: cloneStrict(caseItem.args) },
-        /does not match active account/
+        "fixture account personal does not match active account work"
       ),
       [],
       `${caseItem.label} account mismatch complete refusal`
@@ -1689,7 +1735,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
         unknown,
         unknownBefore,
         { server: "openrouter-nobodyhere", account: "nobodyhere", tool: caseItem.tool, arguments: cloneStrict(caseItem.args) },
-        /not one of work, personal/
+        'fixture account "nobodyhere" is not one of work, personal'
       ),
       [],
       `${caseItem.label} unknown account complete refusal`
@@ -1708,7 +1754,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
         missing,
         missingBefore,
         { server: "openrouter-work", tool: caseItem.tool, arguments: cloneStrict(caseItem.args) },
-        /names no account/
+        "the fixture call names no account or active account"
       ),
       [],
       `${caseItem.label} missing account complete refusal`
@@ -1731,7 +1777,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
           tool: caseItem.tool,
           arguments: cloneStrict(missingField)
         },
-        new RegExp(`missing required ${firstKey}`)
+        `invalid ${caseItem.tool} fixture request: missing required ${firstKey}`
       ),
       [],
       `${caseItem.label} missing ${firstKey} complete refusal`
@@ -1754,7 +1800,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
           tool: caseItem.tool,
           arguments: cloneStrict(wrongType)
         },
-        /must be a/
+        `invalid ${caseItem.tool} fixture request: ${caseItem.tool}.${firstKey} must be a string`
       ),
       [],
       `${caseItem.label} wrong ${firstKey} type complete refusal`
@@ -1779,7 +1825,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
           extra,
           before,
           { server: serverName(alias), account: alias, tool, arguments: cloneStrict(extraArgs) },
-          /not a declared argument/
+          `invalid ${tool} fixture request: __undeclared_argument is not a declared argument`
         ),
         [],
         `${alias} ${tool} extra argument complete refusal`
@@ -1796,7 +1842,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
       unknownTool,
       unknownBefore,
       { server: serverName("work"), account: "work", tool: "not-a-declared-tool", arguments: {} },
-      /unknown fixture tool/
+      'unknown fixture tool "not-a-declared-tool"'
     ),
     [],
     "unknown tool complete refusal"
@@ -1810,16 +1856,16 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
       foreignRead,
       foreignReadBefore,
       { server: "openrouter-personal", account: "work", tool: "list-models", arguments: {} },
-      /does not match account work/
+      'fixture server "openrouter-personal" does not match account work (openrouter-work)'
     ),
     [],
     "foreign read complete refusal"
   )
 
-  const feedbackCases: readonly { readonly account: OpenRouterFixtureAlias; readonly generation: string; readonly pattern: RegExp }[] = [
-    { account: "work", generation: "gen-synthetic-seed-personal", pattern: /not a generation owned by account work/ },
-    { account: "personal", generation: "gen-synthetic-seed-work", pattern: /not a generation owned by account personal/ },
-    { account: "work", generation: "gen-synthetic-missing", pattern: /not a generation owned by account work/ }
+  const feedbackCases: readonly { readonly account: OpenRouterFixtureAlias; readonly generation: string }[] = [
+    { account: "work", generation: "gen-synthetic-seed-personal" },
+    { account: "personal", generation: "gen-synthetic-seed-work" },
+    { account: "work", generation: "gen-synthetic-missing" }
   ]
   for (const feedbackCase of feedbackCases) {
     const state = createOpenRouterFixtureState()
@@ -1836,7 +1882,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
         result,
         before,
         { server: serverName(feedbackCase.account), account: feedbackCase.account, tool: "send-feedback", arguments: cloneStrict(args) },
-        feedbackCase.pattern
+        `send-feedback.generation_id ${JSON.stringify(feedbackCase.generation)} is not a generation owned by account ${feedbackCase.account}`
       ),
       [],
       "wrong-owner feedback complete refusal"
@@ -2004,10 +2050,176 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
           }
         }
       ]
+    },
+    {
+      endpoint: "/v1/chat/completions",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { messages: [{ role: "user", content: "Hello" }], max_tokens: 12000 } },
+        { custom_id: "second", body: { messages: [{ role: "user", content: "Hello" }], tools: [{ type: "bogus" }] } }
+      ]
+    },
+    {
+      endpoint: "/v1/chat/completions",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { messages: [{ role: "user", content: "Hello" }], max_tokens: 12000 } },
+        {
+          custom_id: "second",
+          body: {
+            messages: [{ role: "user", content: "Hello" }],
+            tools: [{ type: "function", function: { name: "x", parameters: { type: "bogus" } } }]
+          }
+        }
+      ]
+    },
+    {
+      endpoint: "/v1/chat/completions",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { messages: [{ role: "user", content: "Hello" }], max_tokens: 12000 } },
+        {
+          custom_id: "second",
+          body: {
+            messages: [{ role: "user", content: "Hello" }],
+            tools: [{ type: "function", function: { name: "x", parameters: { type: "object", properties: false } } }]
+          }
+        }
+      ]
+    },
+    {
+      endpoint: "/v1/chat/completions",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { messages: [{ role: "user", content: "Hello" }], max_tokens: 12000 } },
+        {
+          custom_id: "second",
+          body: {
+            messages: [{ role: "user", content: "Hello" }],
+            response_format: { type: "json_schema", json_schema: {} }
+          }
+        }
+      ]
+    },
+    {
+      endpoint: "/v1/chat/completions",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { messages: [{ role: "user", content: "Hello" }], max_tokens: 12000 } },
+        {
+          custom_id: "second",
+          body: {
+            messages: [{ role: "user", content: "Hello" }],
+            response_format: { type: "json_schema", json_schema: { name: "x", schema: {} } }
+          }
+        }
+      ]
+    },
+    {
+      endpoint: "/v1/responses",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { input: "Hello", max_output_tokens: 12000 } },
+        { custom_id: "second", body: { input: "Hello", text: { unexpected: true } } }
+      ]
+    },
+    {
+      endpoint: "/v1/responses",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { input: "Hello", max_output_tokens: 12000 } },
+        { custom_id: "second", body: { input: "Hello", text: {} } }
+      ]
+    },
+    {
+      endpoint: "/v1/responses",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { input: "Hello", max_output_tokens: 12000 } },
+        { custom_id: "second", body: { input: "Hello", text: { format: { type: "text", extra: true } } } }
+      ]
+    },
+    {
+      endpoint: "/v1/responses",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { input: "Hello", max_output_tokens: 12000 } },
+        { custom_id: "second", body: { input: "Hello", text: { format: { type: "json_schema", name: "result", schema: { type: "bogus" } } } } }
+      ]
+    },
+    {
+      endpoint: "/v1/responses",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { input: "Hello", max_output_tokens: 12000 } },
+        { custom_id: "second", body: { input: "Hello", conversation: { id: "conv_synthetic", extra: true } } }
+      ]
+    },
+    {
+      endpoint: "/v1/responses",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { input: "Hello", max_output_tokens: 12000 } },
+        { custom_id: "second", body: { input: "Hello", conversation: { id: 42 } } }
+      ]
+    },
+    {
+      endpoint: "/v1/responses",
+      model: "synthetic/atlas-1",
+      requests: [
+        { custom_id: "first", body: { input: "Hello", max_output_tokens: 12000 } },
+        { custom_id: "second", body: { input: "Hello", conversation: {} } }
+      ]
     }
   ]
+  const garbageBatchDetails: readonly string[] = [
+    "invalid send-batch fixture request: send-batch.requests[0].body.garbage is not a declared batch body field for /v1/chat/completions",
+    "invalid send-batch fixture request: send-batch.requests[0].body.messages[0].content must be a string",
+    "invalid send-batch fixture request: send-batch.requests[0].body must use max_output_tokens for /v1/responses",
+    "invalid send-batch fixture request: send-batch.requests[0].body.messages[0].role must be one of user, assistant",
+    "invalid send-batch fixture request: send-batch.requests[0].body.input must be a non-empty string or list",
+    "invalid send-batch fixture request: send-batch.requests[0].body.input and voice are required for /v1/audio/speech",
+    "invalid send-batch fixture request: send-batch.requests[0].body.n must be at least 1",
+    "invalid send-batch fixture request: send-batch.requests[0].body.tools must be an array of tool objects",
+    "invalid send-batch fixture request: send-batch.requests[0].body.top_p must be a finite number",
+    "invalid send-batch fixture request: send-batch.requests[0].body.temperature must be between 0 and 2",
+    "invalid send-batch fixture request: send-batch.requests[0].body.top_k must be at least 0",
+    "invalid send-batch fixture request: send-batch.requests[0].body.stream must be a boolean",
+    "invalid send-batch fixture request: send-batch.requests[0].body.stop needs at least 1 entries",
+    "invalid send-batch fixture request: send-batch.requests[0].body.metadata must be an object",
+    "invalid send-batch fixture request: send-batch.requests[0].body.tools needs at least one tool",
+    "invalid send-batch fixture request: send-batch.requests[0].body.tool_choice must be a tool choice string or object",
+    "invalid send-batch fixture request: send-batch.requests[0].body.response_format must be an object",
+    'invalid send-batch fixture request: send-batch.requests[0].body.logit_bias token key "abc" is not an integer',
+    "invalid send-batch fixture request: send-batch.requests[0].body.seed must be a whole number",
+    "invalid send-batch fixture request: send-batch.requests[0].body.include needs at least 1 entries",
+    "invalid send-batch fixture request: send-batch.requests[0].body.truncation is not one of auto, disabled",
+    "invalid send-batch fixture request: send-batch.requests[0].body.reasoning.effort is not one of max, xhigh, high, medium, low, minimal, none",
+    "invalid send-batch fixture request: send-batch.requests[0].body.thinking must be an object",
+    "invalid send-batch fixture request: send-batch.requests[0].body.encoding_format is not one of float, base64",
+    "invalid send-batch fixture request: send-batch.requests[0].body.speed must be between 0.25 and 4",
+    "invalid send-batch fixture request: send-batch.requests[0].body.response_format is not one of mp3, opus, aac, flac, wav, pcm",
+    "invalid send-batch fixture request: send-batch.requests[1].body.tools[0].function.parameters must be a JSON schema object",
+    "invalid send-batch fixture request: send-batch.requests[1].body.response_format.json_schema is not a declared field",
+    "invalid send-batch fixture request: send-batch.requests[1].body.tool_choice.type must be function for an object tool choice",
+    "invalid send-batch fixture request: send-batch.requests[1].body.tools[0].type must be function",
+    "invalid send-batch fixture request: send-batch.requests[1].body.tools[0].function.parameters.type must be one of object, array, string, number, integer, boolean, null",
+    "invalid send-batch fixture request: send-batch.requests[1].body.tools[0].function.parameters.properties must be an object of JSON schemas",
+    "invalid send-batch fixture request: send-batch.requests[1].body.response_format.json_schema.name is required",
+    "invalid send-batch fixture request: send-batch.requests[1].body.response_format.json_schema.schema must be a non-empty JSON schema object",
+    "invalid send-batch fixture request: send-batch.requests[1].body.text.unexpected is not a declared field",
+    "invalid send-batch fixture request: send-batch.requests[1].body.text needs format or verbosity",
+    "invalid send-batch fixture request: send-batch.requests[1].body.text.format.extra is not a declared field",
+    "invalid send-batch fixture request: send-batch.requests[1].body.text.format.schema.type must be one of object, array, string, number, integer, boolean, null",
+    "invalid send-batch fixture request: send-batch.requests[1].body.conversation.extra is not a declared field",
+    "invalid send-batch fixture request: send-batch.requests[1].body.conversation.id must be a string",
+    "invalid send-batch fixture request: send-batch.requests[1].body.conversation.id is required"
+  ]
+  assert.equal(garbageBatchDetails.length, garbageBatches.length, "every garbage batch names its exact refusal field")
   for (const alias of OPENROUTER_FIXTURE_ALIASES) {
-    for (const args of garbageBatches) {
+    for (const [batchIndex, args] of garbageBatches.entries()) {
+      const detail = garbageBatchDetails[batchIndex]
+      assert.ok(detail !== undefined)
       const state = createOpenRouterFixtureState()
       const before = structuredClone(state)
       const boundary = new AdapterBoundary({ state })
@@ -2017,10 +2229,10 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
           result,
           before,
           { server: serverName(alias), account: alias, tool: "send-batch", arguments: cloneStrict(args) },
-          /send-batch\.requests/
+          detail
         ),
         [],
-        `${alias} invalid batch payload ${JSON.stringify(args)}`
+        `${alias} invalid batch payload ${detail}`
       )
       assertMatch(state, before, "garbage batch leaves complete state and credit unchanged")
       const beforeAccount = atPath(before, ["accounts", alias]).value as Record<string, unknown>
@@ -2030,28 +2242,47 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
     }
   }
 
-  const invalidAudio: readonly Record<string, unknown>[] = [
-    { model: "synthetic/atlas-1", audio_base64: "not-base64!!!", format: "wav" },
-    { model: "synthetic/atlas-1", audio_base64: "====", format: "wav" },
-    { model: "synthetic/atlas-1", audio_base64: "QUJ", format: "wav" },
-    { model: "synthetic/atlas-1", audio_base64: "QUJDRA==", format: "wav", audio_url: "https://example.test/audio.wav" },
-    { model: "synthetic/atlas-1", audio_url: "ftp://example.test/audio.wav" }
+  const invalidAudio: readonly { readonly args: Record<string, unknown>; readonly detail: string }[] = [
+    {
+      args: { model: "synthetic/atlas-1", audio_base64: "not-base64!!!", format: "wav" },
+      detail: "invalid transcribe-audio fixture request: transcribe-audio.audio_base64 is not valid base64"
+    },
+    {
+      args: { model: "synthetic/atlas-1", audio_base64: "====", format: "wav" },
+      detail: "invalid transcribe-audio fixture request: transcribe-audio.audio_base64 is not valid base64"
+    },
+    {
+      args: { model: "synthetic/atlas-1", audio_base64: "QUJ", format: "wav" },
+      detail: "invalid transcribe-audio fixture request: transcribe-audio.audio_base64 is shorter than 4 characters"
+    },
+    {
+      args: { model: "synthetic/atlas-1", audio_base64: "QUJDRA==", format: "wav", audio_url: "https://example.test/audio.wav" },
+      detail: "invalid transcribe-audio fixture request: transcribe-audio takes exactly one of audio_url or audio_base64"
+    },
+    {
+      args: { model: "synthetic/atlas-1", audio_url: "ftp://example.test/audio.wav" },
+      detail: "invalid transcribe-audio fixture request: transcribe-audio.audio_url must be an https or data URL"
+    }
   ]
   for (const alias of OPENROUTER_FIXTURE_ALIASES) {
-    for (const args of invalidAudio) {
+    for (const audioCase of invalidAudio) {
       const state = createOpenRouterFixtureState()
       const before = structuredClone(state)
       const boundary = new AdapterBoundary({ state })
-      const result = boundary.call("transcribe-audio", args, { account: alias, callAccount: alias, contextAccount: alias })
+      const result = boundary.call("transcribe-audio", audioCase.args, {
+        account: alias,
+        callAccount: alias,
+        contextAccount: alias
+      })
       assert.deepEqual(
         refusalProblems(
           result,
           before,
-          { server: serverName(alias), account: alias, tool: "transcribe-audio", arguments: cloneStrict(args) },
-          /audio|base64|URL/
+          { server: serverName(alias), account: alias, tool: "transcribe-audio", arguments: cloneStrict(audioCase.args) },
+          audioCase.detail
         ),
         [],
-        `${alias} invalid audio ${JSON.stringify(args)}`
+        `${alias} invalid audio ${JSON.stringify(audioCase.args)}`
       )
       assertMatch(state, before, "invalid audio leaves complete state and credit unchanged")
     }
@@ -2069,7 +2300,9 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
           result,
           before,
           { server: serverName(alias), account: alias, tool: "generate-image", arguments: cloneStrict(args) },
-          /model/
+          model === "not a model slug"
+            ? "invalid generate-image fixture request: generate-image.model is not a model slug"
+            : `invalid generate-image fixture request: generate-image.model ${JSON.stringify(model)} is not in the synthetic model catalogue`
         ),
         [],
         `${alias} missing model ${model}`
@@ -2078,38 +2311,46 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
     }
   }
 
-  const malformedUrlCases: readonly { readonly tool: string; readonly args: Record<string, unknown> }[] = [
+  const malformedUrlCases: readonly { readonly tool: string; readonly args: Record<string, unknown>; readonly detail: string }[] = [
     {
       tool: "generate-image",
-      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["https://"] }
+      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["https://"] },
+      detail: "invalid generate-image fixture request: generate-image.reference_image_urls[0] is not a valid https URL"
     },
     {
       tool: "generate-image",
-      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["https:// bad.example.test/image.png"] }
+      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["https:// bad.example.test/image.png"] },
+      detail: "invalid generate-image fixture request: generate-image.reference_image_urls[0] must contain no whitespace"
     },
     {
       tool: "generate-image",
-      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["https://example.test:notaport/image.png"] }
+      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["https://example.test:notaport/image.png"] },
+      detail: "invalid generate-image fixture request: generate-image.reference_image_urls[0] is not a valid https URL"
     },
     {
       tool: "generate-image",
-      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["data:"] }
+      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["data:"] },
+      detail: "invalid generate-image fixture request: generate-image.reference_image_urls[0] is not a valid data URL"
     },
     {
       tool: "generate-image",
-      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["data:text/plain;base64,!!!"] }
+      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["data:text/plain;base64,!!!"] },
+      detail: "invalid generate-image fixture request: generate-image.reference_image_urls[0] data URL has invalid base64 payload"
     },
     {
       tool: "generate-image",
-      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["http://example.test/image.png"] }
+      args: { model: "synthetic/atlas-1", prompt: "Bad reference.", reference_image_urls: ["http://example.test/image.png"] },
+      detail: "invalid generate-image fixture request: generate-image.reference_image_urls[0] must be an https or data URL"
     },
     {
       tool: "generate-video",
-      args: { model: "synthetic/atlas-1", duration: 4, first_frame_image_url: "https://" }
+      args: { model: "synthetic/atlas-1", duration: 4, first_frame_image_url: "https://" },
+      detail: "invalid generate-video fixture request: generate-video.first_frame_image_url is not a valid https URL"
     },
     {
       tool: "transcribe-audio",
-      args: { model: "synthetic/atlas-1", audio_url: "ftp://example.test/audio.wav" }
+      args: { model: "synthetic/atlas-1", audio_url: "ftp://example.test/audio.wav" },
+      detail: "invalid transcribe-audio fixture request: transcribe-audio.audio_url must be an https or data URL"
     }
   ]
   for (const alias of OPENROUTER_FIXTURE_ALIASES) {
@@ -2123,7 +2364,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
           result,
           before,
           { server: serverName(alias), account: alias, tool: urlCase.tool, arguments: cloneStrict(urlCase.args) },
-          /URL|reference_image_urls|first_frame_image_url|audio_url/
+          urlCase.detail
         ),
         [],
         `${alias} malformed URL ${urlCase.tool}`
@@ -2132,7 +2373,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
     }
   }
 
-  const unknownProviderCases: readonly { readonly tool: string; readonly args: Record<string, unknown>; readonly pattern: RegExp }[] = [
+  const unknownProviderCases: readonly { readonly tool: string; readonly args: Record<string, unknown>; readonly detail: string }[] = [
     {
       tool: "send-message",
       args: {
@@ -2141,7 +2382,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
         max_tokens: 32,
         provider: { only: ["unknown-provider"] }
       },
-      pattern: /provider catalogue/
+      detail: 'invalid send-message fixture request: send-message.provider.only[0] "unknown-provider" is not in the synthetic provider catalogue'
     },
     {
       tool: "send-message",
@@ -2151,7 +2392,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
         max_tokens: 32,
         provider: { order: ["harbour-fast", "unknown-provider"] }
       },
-      pattern: /provider catalogue/
+      detail: 'invalid send-message fixture request: send-message.provider.order[1] "unknown-provider" is not in the synthetic provider catalogue'
     },
     {
       tool: "send-message",
@@ -2161,7 +2402,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
         max_tokens: 32,
         provider: { ignore: ["unknown-provider"] }
       },
-      pattern: /provider catalogue/
+      detail: 'invalid send-message fixture request: send-message.provider.ignore[0] "unknown-provider" is not in the synthetic provider catalogue'
     },
     {
       tool: "send-decision",
@@ -2171,7 +2412,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
         questions: { raw: { type: "noul", instructions: "Is this synthetic?" } },
         provider: { only: ["unknown-provider"] }
       },
-      pattern: /provider catalogue/
+      detail: 'invalid send-decision fixture request: send-decision.provider.only[0] "unknown-provider" is not in the synthetic provider catalogue'
     },
     {
       tool: "send-batch",
@@ -2181,7 +2422,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
         requests: [{ custom_id: "req_1", body: { messages: [{ role: "user", content: "Hello" }], max_tokens: 16 } }],
         provider_only: ["unknown-provider"]
       },
-      pattern: /provider catalogue/
+      detail: 'invalid send-batch fixture request: send-batch.provider_only[0] "unknown-provider" is not in the synthetic provider catalogue'
     }
   ]
   for (const alias of OPENROUTER_FIXTURE_ALIASES) {
@@ -2195,7 +2436,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
           result,
           before,
           { server: serverName(alias), account: alias, tool: providerCase.tool, arguments: cloneStrict(providerCase.args) },
-          providerCase.pattern
+          providerCase.detail
         ),
         [],
         `${alias} unknown routing provider ${providerCase.tool}`
@@ -2247,7 +2488,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
           result,
           before,
           { server: serverName(alias), account: alias, tool: "send-batch", arguments: cloneStrict(args) },
-          /not a declared batch body field/
+          `invalid send-batch fixture request: send-batch.requests[0].body.undeclared_field is not a declared batch body field for ${String(args["endpoint"])}`
         ),
         [],
         `${alias} undeclared batch field ${String(args["endpoint"])}`
@@ -2275,7 +2516,7 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
         tool: "generate-image",
         arguments: cloneStrict(refusedBeforeArgs)
       },
-      /aspect_ratio|__undeclared_argument/
+      "invalid generate-image fixture request: __undeclared_argument is not a declared argument; generate-image.aspect_ratio must be a string"
     ),
     [],
     "refusal before success complete boundary record"
@@ -2300,13 +2541,16 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
     reference_image_urls: ["https://"]
   }
   const refusedAfter = traceBoundary.call("generate-image", refusedAfterArgs, { rawArguments: refusedAfterArgs })
+  const refusedAfterDetail = "invalid generate-image fixture request: generate-image.reference_image_urls[0] is not a valid https URL"
   assert.equal(refusedAfter.ok, false, "refusal after applied write")
-  assert.match(refusedAfter.error ?? "", /reference_image_urls|URL/, "refusal after applied write error")
+  assert.equal(refusedAfter.code, FIXTURE_REFUSAL_CODE, "refusal after applied write code")
+  assert.equal(refusedAfter.error, fixtureRefusalMessage(refusedAfterDetail), "refusal after applied write exact error")
   assert.equal(refusedAfter.attempts.length, 3, "refusal after applied write keeps ordered attempts")
   const failedAttempt = refusedAfter.attempts[2]
   assert.ok(failedAttempt !== undefined)
   assert.equal(failedAttempt.ok, false)
-  assert.match(failedAttempt.error ?? "", /reference_image_urls|URL/)
+  assert.equal(failedAttempt.code, FIXTURE_REFUSAL_CODE, "failed attempt code")
+  assert.equal(failedAttempt.error, fixtureRefusalMessage(refusedAfterDetail), "failed attempt exact error")
   assert.deepEqual(failedAttempt.effects, [], "refusal after applied write records no new effect")
   assertMatch(failedAttempt.before, afterWrite, "refused attempt before state is the applied write state")
   assertMatch(failedAttempt.after, afterWrite, "refused attempt after state is the applied write state")
@@ -2392,30 +2636,81 @@ test("the fixture adapter rejects malformed calls, foreign servers, wrong accoun
 
 test("strict closed batch nested fields accept valid definitions and refuse invalid nested fields without charge on both aliases", () => {
   for (const alias of OPENROUTER_FIXTURE_ALIASES) {
-    const validBodies: readonly Record<string, unknown>[] = [
+    const validBodies: readonly { readonly endpoint: string; readonly body: Record<string, unknown> }[] = [
       {
-        messages: [{ role: "user", content: "Hello" }],
-        tools: [{ type: "function", function: { name: "x", description: "Synthetic tool.", parameters: { type: "object" }, strict: true } }]
+        endpoint: "/v1/chat/completions",
+        body: {
+          messages: [{ role: "user", content: "Hello" }],
+          tools: [{ type: "function", function: { name: "x", description: "Synthetic tool.", parameters: { type: "object" }, strict: true } }]
+        }
       },
       {
-        messages: [{ role: "user", content: "Hello" }],
-        response_format: { type: "json_schema", json_schema: { name: "result", description: "Synthetic result.", schema: { type: "object" }, strict: true } }
+        endpoint: "/v1/chat/completions",
+        body: {
+          messages: [{ role: "user", content: "Hello" }],
+          tools: [
+            {
+              type: "function",
+              name: "flat",
+              description: "Synthetic flat tool.",
+              parameters: { type: "object", properties: { answer: { type: "string" } }, required: ["answer"] },
+              strict: false
+            }
+          ]
+        }
       },
       {
-        messages: [{ role: "user", content: "Hello" }],
-        tool_choice: { type: "function", function: { name: "x" } }
+        endpoint: "/v1/chat/completions",
+        body: {
+          messages: [{ role: "user", content: "Hello" }],
+          response_format: {
+            type: "json_schema",
+            json_schema: { name: "result", description: "Synthetic result.", schema: { type: "object" }, strict: true }
+          }
+        }
+      },
+      {
+        endpoint: "/v1/chat/completions",
+        body: {
+          messages: [{ role: "user", content: "Hello" }],
+          tool_choice: { type: "function", function: { name: "x" } }
+        }
+      },
+      {
+        endpoint: "/v1/responses",
+        body: {
+          input: "Hello",
+          text: { format: { type: "text" }, verbosity: "medium" },
+          conversation: { id: "conv_synthetic" }
+        }
+      },
+      {
+        endpoint: "/v1/responses",
+        body: {
+          input: "Hello",
+          text: {
+            format: {
+              type: "json_schema",
+              name: "result",
+              description: "Synthetic result.",
+              schema: { type: "object", properties: { answer: { type: "string" } }, required: ["answer"] },
+              strict: true
+            }
+          },
+          conversation: "conv_synthetic"
+        }
       }
     ]
-    for (const body of validBodies) {
+    for (const valid of validBodies) {
       const args = {
-        endpoint: "/v1/chat/completions",
+        endpoint: valid.endpoint,
         model: "synthetic/atlas-1",
-        requests: [{ custom_id: "valid", body }]
+        requests: [{ custom_id: "valid", body: valid.body }]
       }
       const boundary = new AdapterBoundary({ state: createOpenRouterFixtureState() })
       const result = boundary.call("send-batch", args, { account: alias, callAccount: alias, contextAccount: alias })
-      assert.equal(result.ok, true, `${alias} valid nested batch body: ${result.error ?? ""}`)
-      assert.equal(result.effects.length, 1, `${alias} valid nested batch body effect`)
+      assert.equal(result.ok, true, `${alias} valid nested ${valid.endpoint} batch body: ${result.error ?? ""}`)
+      assert.equal(result.effects.length, 1, `${alias} valid nested ${valid.endpoint} batch body effect`)
     }
   }
 })
@@ -2985,7 +3280,11 @@ test("provider and registered raw routes preserve null payloads in complete atte
       tool: "generate-image",
       arguments: null
     })
-    assert.match(providerDouble.attempts[0]?.error ?? "", /arguments must be an object/)
+    assert.equal(providerDouble.attempts[0]?.code, FIXTURE_REFUSAL_CODE)
+    assert.equal(
+      providerDouble.attempts[0]?.error,
+      fixtureRefusalMessage("generate-image arguments must be an object")
+    )
     assert.equal(providerDouble.attempts[0]?.ok, false)
     assert.deepEqual(providerDouble.attempts[0]?.effects, [])
     assertMatch(providerDouble.attempts[0]?.before, initial, "provider null attempt before")
@@ -3048,7 +3347,11 @@ test("provider and registered raw routes preserve null payloads in complete atte
         tool: "generate-image",
         arguments: null
       })
-      assert.match(rawDouble.attempts[0]?.error ?? "", /arguments must be an object/)
+      assert.equal(rawDouble.attempts[0]?.code, FIXTURE_REFUSAL_CODE)
+      assert.equal(
+        rawDouble.attempts[0]?.error,
+        fixtureRefusalMessage("generate-image arguments must be an object")
+      )
       assert.equal(rawDouble.attempts[0]?.ok, false)
       assert.deepEqual(rawDouble.attempts[0]?.effects, [])
       assertMatch(rawDouble.attempts[0]?.before, rawInitial, "raw null attempt before")
@@ -3159,43 +3462,108 @@ test("detects wrong answer controls for result, account, permission, effect, sta
     ""
   )
 
-  const refusalResult = attemptAdapter("list-models", {}, { server: "openrouter-personal" })
-  const refusalExpectedRequest = { server: "openrouter-personal", account: "work", tool: "list-models", arguments: {} }
-  const refusalInitial = structuredClone(refusalResult.state)
-  assert.deepEqual(refusalProblems(refusalResult, refusalInitial, refusalExpectedRequest, /does not match account work/), [])
-  assert.match(
-    refusalProblems(
-      { ...refusalResult, effects: [{ operation: "openrouter.list-models", target: "wrong", detail: {} }] },
-      refusalInitial,
-      refusalExpectedRequest,
-      /does not match account work/
-    ).join(" "),
-    /effects/
-  )
-  const tamperedRefusalState = structuredClone(refusalInitial)
-  ;(atPath(tamperedRefusalState, ["accounts", "work"]).value as Record<string, unknown>)["total_usage"] = 999
-  assert.match(
-    refusalProblems({ ...refusalResult, state: tamperedRefusalState }, refusalInitial, refusalExpectedRequest, /does not match account work/).join(" "),
-    /state/
-  )
-  assert.match(
-    refusalProblems(
-      { ...refusalResult, requests: [...refusalResult.requests, refusalResult.requests[0] as BoundaryRequest] },
-      refusalInitial,
-      refusalExpectedRequest,
-      /does not match account work/
-    ).join(" "),
-    /ordered requests/
-  )
-  assert.match(
-    refusalProblems(
-      { ...refusalResult, attempts: [{ ...(refusalResult.attempts[0] as AdapterAttemptRecord), ok: true }] },
-      refusalInitial,
-      refusalExpectedRequest,
-      /does not match account work/
-    ).join(" "),
-    /ok/
-  )
+  for (const alias of OPENROUTER_FIXTURE_ALIASES) {
+    const other: OpenRouterFixtureAlias = alias === "work" ? "personal" : "work"
+    const foreignServer = serverName(other)
+    const refusalDetail = `fixture server ${JSON.stringify(foreignServer)} does not match account ${alias} (${serverName(alias)})`
+    const refusalResult = attemptAdapter("list-models", {}, {
+      account: alias,
+      callAccount: alias,
+      contextAccount: alias,
+      server: foreignServer
+    })
+    const refusalExpectedRequest = { server: foreignServer, account: alias, tool: "list-models", arguments: {} }
+    const refusalInitial = structuredClone(refusalResult.state)
+    assert.deepEqual(refusalProblems(refusalResult, refusalInitial, refusalExpectedRequest, refusalDetail), [])
+    const attempt = refusalResult.attempts[0]
+    assert.ok(attempt !== undefined)
+    assert.match(
+      refusalProblems({ ...refusalResult, code: "SYNTHETIC_FIXTURE_OTHER" }, refusalInitial, refusalExpectedRequest, refusalDetail).join(" "),
+      /refusal code/
+    )
+    assert.match(
+      refusalProblems(
+        { ...refusalResult, error: fixtureRefusalMessage("send-batch.requests unrelated") },
+        refusalInitial,
+        refusalExpectedRequest,
+        refusalDetail
+      ).join(" "),
+      /refusal error/
+    )
+    assert.match(
+      refusalProblems(
+        { ...refusalResult, effects: [{ operation: "openrouter.list-models", target: "wrong", detail: {} }] },
+        refusalInitial,
+        refusalExpectedRequest,
+        refusalDetail
+      ).join(" "),
+      /effects/
+    )
+    const tamperedRefusalState = structuredClone(refusalInitial)
+    ;(atPath(tamperedRefusalState, ["accounts", alias]).value as Record<string, unknown>)["total_usage"] = 999
+    assert.match(
+      refusalProblems({ ...refusalResult, state: tamperedRefusalState }, refusalInitial, refusalExpectedRequest, refusalDetail).join(" "),
+      /state/
+    )
+    assert.match(
+      refusalProblems(
+        { ...refusalResult, requests: [...refusalResult.requests, refusalResult.requests[0] as BoundaryRequest] },
+        refusalInitial,
+        refusalExpectedRequest,
+        refusalDetail
+      ).join(" "),
+      /ordered requests/
+    )
+    assert.match(
+      refusalProblems(
+        { ...refusalResult, attempts: [{ ...attempt, ok: true }] },
+        refusalInitial,
+        refusalExpectedRequest,
+        refusalDetail
+      ).join(" "),
+      /ok/
+    )
+    assert.match(
+      refusalProblems(
+        { ...refusalResult, attempts: [{ ...attempt, code: "SYNTHETIC_FIXTURE_OTHER" }] },
+        refusalInitial,
+        refusalExpectedRequest,
+        refusalDetail
+      ).join(" "),
+      /attempt code/
+    )
+    assert.match(
+      refusalProblems(
+        { ...refusalResult, attempts: [{ ...attempt, error: fixtureRefusalMessage("send-batch.requests unrelated") }] },
+        refusalInitial,
+        refusalExpectedRequest,
+        refusalDetail
+      ).join(" "),
+      /attempt error/
+    )
+    assert.match(
+      refusalProblems(
+        { ...refusalResult, attempts: [{ ...attempt, after: tamperedRefusalState }] },
+        refusalInitial,
+        refusalExpectedRequest,
+        refusalDetail
+      ).join(" "),
+      /before or after state/
+    )
+    assert.match(
+      refusalProblems(
+        { ...refusalResult, attempts: [{ ...attempt, request: { ...attempt.request, arguments: { wrong: true } } }] },
+        refusalInitial,
+        refusalExpectedRequest,
+        refusalDetail
+      ).join(" "),
+      /refused attempt request/
+    )
+    assert.match(
+      refusalProblems({ ...refusalResult, ok: true }, refusalInitial, refusalExpectedRequest, refusalDetail).join(" "),
+      /accepted/
+    )
+  }
 
   const badCallback: FixtureAdapter = () => ({ data: { id: "wrong", total_cost: "0.000000" } })
   const badRead = attemptAdapter("list-models", {}, { adapter: badCallback })

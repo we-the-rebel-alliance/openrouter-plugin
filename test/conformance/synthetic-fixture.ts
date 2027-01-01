@@ -1056,11 +1056,212 @@ const metadataCheck: FieldCheck = (value, where) => {
   return undefined
 }
 
-const plainObjectCheck: FieldCheck = (value, where) => (isPlain(value) ? undefined : `${where} must be an object`)
-
 function closedFieldProblem(value: Record<string, unknown>, allowed: readonly string[], where: string): string | undefined {
   for (const key of Object.keys(value)) {
     if (!allowed.includes(key)) return `${where}.${key} is not a declared field`
+  }
+  return undefined
+}
+
+const JSON_SCHEMA_TYPES = ["object", "array", "string", "number", "integer", "boolean", "null"] as const
+const JSON_SCHEMA_FIELDS = [
+  "$schema",
+  "$id",
+  "title",
+  "description",
+  "type",
+  "properties",
+  "required",
+  "additionalProperties",
+  "items",
+  "enum",
+  "const",
+  "default",
+  "nullable",
+  "minItems",
+  "maxItems",
+  "minLength",
+  "maxLength",
+  "minimum",
+  "maximum",
+  "minProperties",
+  "maxProperties",
+  "pattern",
+  "format",
+  "uniqueItems",
+  "multipleOf",
+  "anyOf",
+  "oneOf",
+  "allOf",
+  "not",
+  "$defs",
+  "definitions"
+] as const
+
+function jsonDataProblem(value: unknown, where: string): string | undefined {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return undefined
+  if (typeof value === "number") return Number.isFinite(value) ? undefined : `${where} must be a finite number`
+  if (Array.isArray(value)) {
+    if (value.length > 256) return `${where} has more than 256 entries`
+    for (const [index, entry] of value.entries()) {
+      const problem = jsonDataProblem(entry, `${where}[${index}]`)
+      if (problem !== undefined) return problem
+    }
+    return undefined
+  }
+  if (isPlain(value)) {
+    for (const [key, entry] of Object.entries(value)) {
+      const problem = jsonDataProblem(entry, `${where}.${key}`)
+      if (problem !== undefined) return problem
+    }
+    return undefined
+  }
+  return `${where} must be JSON data`
+}
+
+function jsonSchemaListProblem(value: unknown, where: string): string | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 64) return `${where} must be a non-empty array of JSON schemas`
+  for (const [index, entry] of value.entries()) {
+    const problem = jsonSchemaProblem(entry, `${where}[${index}]`)
+    if (problem !== undefined) return problem
+  }
+  return undefined
+}
+
+function jsonSchemaProblem(value: unknown, where: string): string | undefined {
+  if (!isPlain(value)) return `${where} must be a JSON schema object`
+  if (Object.keys(value).length === 0) return `${where} must be a non-empty JSON schema object`
+  const closed = closedFieldProblem(value, JSON_SCHEMA_FIELDS, where)
+  if (closed !== undefined) return closed
+  if (Object.hasOwn(value, "type")) {
+    const type = value["type"]
+    if (typeof type === "string") {
+      if (!(JSON_SCHEMA_TYPES as readonly string[]).includes(type)) {
+        return `${where}.type must be one of ${JSON_SCHEMA_TYPES.join(", ")}`
+      }
+    } else if (Array.isArray(type)) {
+      if (type.length === 0 || type.length > JSON_SCHEMA_TYPES.length) {
+        return `${where}.type must list one or more JSON schema types`
+      }
+      const seen = new Set<string>()
+      for (const entry of type) {
+        if (typeof entry !== "string" || !(JSON_SCHEMA_TYPES as readonly string[]).includes(entry)) {
+          return `${where}.type must list only ${JSON_SCHEMA_TYPES.join(", ")}`
+        }
+        if (seen.has(entry)) return `${where}.type repeats ${entry}`
+        seen.add(entry)
+      }
+    } else {
+      return `${where}.type must be a JSON schema type or list of types`
+    }
+  }
+  for (const key of ["$schema", "$id"] as const) {
+    if (!Object.hasOwn(value, key)) continue
+    const problem = singleLineCheck(2048)(value[key], `${where}.${key}`)
+    if (problem !== undefined) return problem
+  }
+  for (const key of ["title", "description", "pattern", "format"] as const) {
+    if (!Object.hasOwn(value, key)) continue
+    const problem = stringCheck({ max: 2048 })(value[key], `${where}.${key}`)
+    if (problem !== undefined) return problem
+  }
+  if (Object.hasOwn(value, "pattern")) {
+    try {
+      new RegExp(value["pattern"] as string)
+    } catch {
+      return `${where}.pattern is not a valid regular expression`
+    }
+  }
+  for (const key of ["nullable", "uniqueItems"] as const) {
+    if (!Object.hasOwn(value, key)) continue
+    const problem = booleanCheck(value[key], `${where}.${key}`)
+    if (problem !== undefined) return problem
+  }
+  for (const key of ["minItems", "maxItems", "minLength", "maxLength", "minProperties", "maxProperties"] as const) {
+    if (!Object.hasOwn(value, key)) continue
+    const problem = integerCheck(0)(value[key], `${where}.${key}`)
+    if (problem !== undefined) return problem
+  }
+  for (const key of ["minimum", "maximum"] as const) {
+    if (!Object.hasOwn(value, key)) continue
+    if (typeof value[key] !== "number" || !Number.isFinite(value[key] as number)) {
+      return `${where}.${key} must be a finite number`
+    }
+  }
+  if (Object.hasOwn(value, "multipleOf")) {
+    const multiple = value["multipleOf"]
+    if (typeof multiple !== "number" || !Number.isFinite(multiple) || multiple <= 0) {
+      return `${where}.multipleOf must be a positive finite number`
+    }
+  }
+  if (Object.hasOwn(value, "properties")) {
+    const properties = value["properties"]
+    if (!isPlain(properties)) return `${where}.properties must be an object of JSON schemas`
+    for (const [key, entry] of Object.entries(properties)) {
+      if (key.trim() === "") return `${where}.properties has an empty property name`
+      const problem = jsonSchemaProblem(entry, `${where}.properties.${key}`)
+      if (problem !== undefined) return problem
+    }
+  }
+  if (Object.hasOwn(value, "required")) {
+    const required = value["required"]
+    if (!Array.isArray(required) || required.length === 0 || required.length > 256) {
+      return `${where}.required must be a non-empty array of unique property names`
+    }
+    const seen = new Set<string>()
+    for (const [index, entry] of required.entries()) {
+      if (typeof entry !== "string" || entry.trim() === "") return `${where}.required[${index}] must be a non-empty string`
+      if (seen.has(entry)) return `${where}.required repeats ${JSON.stringify(entry)}`
+      seen.add(entry)
+    }
+  }
+  if (Object.hasOwn(value, "additionalProperties")) {
+    const additional = value["additionalProperties"]
+    if (typeof additional !== "boolean") {
+      const problem = jsonSchemaProblem(additional, `${where}.additionalProperties`)
+      if (problem !== undefined) return problem
+    }
+  }
+  if (Object.hasOwn(value, "items")) {
+    const items = value["items"]
+    const problem = Array.isArray(items)
+      ? jsonSchemaListProblem(items, `${where}.items`)
+      : jsonSchemaProblem(items, `${where}.items`)
+    if (problem !== undefined) return problem
+  }
+  if (Object.hasOwn(value, "enum")) {
+    const enumValues = value["enum"]
+    if (!Array.isArray(enumValues) || enumValues.length === 0 || enumValues.length > 256) {
+      return `${where}.enum must be a non-empty array of JSON values`
+    }
+    for (const [index, entry] of enumValues.entries()) {
+      const problem = jsonDataProblem(entry, `${where}.enum[${index}]`)
+      if (problem !== undefined) return problem
+    }
+  }
+  for (const key of ["const", "default"] as const) {
+    if (!Object.hasOwn(value, key)) continue
+    const problem = jsonDataProblem(value[key], `${where}.${key}`)
+    if (problem !== undefined) return problem
+  }
+  for (const key of ["anyOf", "oneOf", "allOf"] as const) {
+    if (!Object.hasOwn(value, key)) continue
+    const problem = jsonSchemaListProblem(value[key], `${where}.${key}`)
+    if (problem !== undefined) return problem
+  }
+  if (Object.hasOwn(value, "not")) {
+    const problem = jsonSchemaProblem(value["not"], `${where}.not`)
+    if (problem !== undefined) return problem
+  }
+  for (const key of ["$defs", "definitions"] as const) {
+    if (!Object.hasOwn(value, key)) continue
+    const defs = value[key]
+    if (!isPlain(defs)) return `${where}.${key} must be an object of JSON schemas`
+    for (const [name, entry] of Object.entries(defs)) {
+      if (name.trim() === "") return `${where}.${key} has an empty schema name`
+      const problem = jsonSchemaProblem(entry, `${where}.${key}.${name}`)
+      if (problem !== undefined) return problem
+    }
   }
   return undefined
 }
@@ -1075,7 +1276,7 @@ function toolDefinitionFieldsCheck(value: Record<string, unknown>, where: string
     if (problem !== undefined) return problem
   }
   if (Object.hasOwn(value, "parameters")) {
-    const problem = plainObjectCheck(value["parameters"], `${where}.parameters`)
+    const problem = jsonSchemaProblem(value["parameters"], `${where}.parameters`)
     if (problem !== undefined) return problem
   }
   if (Object.hasOwn(value, "strict")) {
@@ -1092,17 +1293,11 @@ const toolsCheck: FieldCheck = (value, where) => {
   for (const [index, entry] of value.entries()) {
     const place = `${where}[${index}]`
     if (!isPlain(entry)) return `${place} must be a tool object`
-    const closed = closedFieldProblem(entry, ["type", "name", "function", "description", "parameters", "strict"], place)
-    if (closed !== undefined) return closed
-    const hasType = Object.hasOwn(entry, "type")
-    if (hasType) {
-      const typeProblem = stringCheck({ min: 1, max: 100 })(entry["type"], `${place}.type`)
-      if (typeProblem !== undefined) return typeProblem
-    }
-    const hasName = Object.hasOwn(entry, "name")
-    if (!hasType && !hasName) return `${place} must declare a type or name`
+    if (!Object.hasOwn(entry, "type")) return `${place}.type is required`
+    if (entry["type"] !== "function") return `${place}.type must be function`
     if (Object.hasOwn(entry, "function")) {
-      if (entry["type"] !== "function") return `${place}.function is only allowed for type function`
+      const closed = closedFieldProblem(entry, ["type", "function"], place)
+      if (closed !== undefined) return closed
       const fn = entry["function"]
       if (!isPlain(fn)) return `${place}.function must be an object`
       const fnClosed = closedFieldProblem(fn, ["name", "description", "parameters", "strict"], `${place}.function`)
@@ -1110,11 +1305,13 @@ const toolsCheck: FieldCheck = (value, where) => {
       if (!Object.hasOwn(fn, "name")) return `${place}.function.name is required`
       const fnProblem = toolDefinitionFieldsCheck(fn, `${place}.function`)
       if (fnProblem !== undefined) return fnProblem
-    } else if (entry["type"] === "function" && !hasName) {
-      return `${place}.name is required for type function`
+    } else {
+      const closed = closedFieldProblem(entry, ["type", "name", "description", "parameters", "strict"], place)
+      if (closed !== undefined) return closed
+      if (!Object.hasOwn(entry, "name")) return `${place}.name is required for type function`
+      const definitionProblem = toolDefinitionFieldsCheck(entry, place)
+      if (definitionProblem !== undefined) return definitionProblem
     }
-    const definitionProblem = toolDefinitionFieldsCheck(entry, place)
-    if (definitionProblem !== undefined) return definitionProblem
   }
   return undefined
 }
@@ -1143,6 +1340,36 @@ const toolChoiceCheck: FieldCheck = (value, where) => {
   return undefined
 }
 
+function responseFormatFieldsCheck(format: Record<string, unknown>, where: string, nested: boolean): string | undefined {
+  if (!nested) {
+    if (typeof format["type"] !== "string" || !["text", "json_object", "json_schema"].includes(format["type"])) {
+      return `${where}.type must be text, json_object or json_schema`
+    }
+    const allowed = format["type"] === "json_schema" ? ["type", "name", "description", "schema", "strict"] : ["type"]
+    const closed = closedFieldProblem(format, allowed, where)
+    if (closed !== undefined) return closed
+    if (format["type"] !== "json_schema") return undefined
+  } else {
+    const closed = closedFieldProblem(format, ["name", "description", "schema", "strict"], where)
+    if (closed !== undefined) return closed
+  }
+  if (!Object.hasOwn(format, "name")) return `${where}.name is required`
+  const nameProblem = stringCheck({ min: 1, max: 200 })(format["name"], `${where}.name`)
+  if (nameProblem !== undefined) return nameProblem
+  if (Object.hasOwn(format, "description")) {
+    const descriptionProblem = stringCheck({ max: 2000 })(format["description"], `${where}.description`)
+    if (descriptionProblem !== undefined) return descriptionProblem
+  }
+  if (!Object.hasOwn(format, "schema")) return `${where}.schema is required`
+  const schemaProblem = jsonSchemaProblem(format["schema"], `${where}.schema`)
+  if (schemaProblem !== undefined) return schemaProblem
+  if (Object.hasOwn(format, "strict")) {
+    const strictProblem = booleanCheck(format["strict"], `${where}.strict`)
+    if (strictProblem !== undefined) return strictProblem
+  }
+  return undefined
+}
+
 const responseFormatCheck: FieldCheck = (value, where) => {
   if (!isPlain(value)) return `${where} must be an object`
   if (typeof value["type"] !== "string" || !["text", "json_object", "json_schema"].includes(value["type"])) {
@@ -1155,23 +1382,23 @@ const responseFormatCheck: FieldCheck = (value, where) => {
   if (!Object.hasOwn(value, "json_schema")) return `${where}.json_schema is required for json_schema`
   const format = value["json_schema"]
   if (!isPlain(format)) return `${where}.json_schema must be an object`
-  const formatClosed = closedFieldProblem(format, ["name", "description", "schema", "strict"], `${where}.json_schema`)
-  if (formatClosed !== undefined) return formatClosed
-  if (Object.hasOwn(format, "name")) {
-    const nameProblem = stringCheck({ min: 1, max: 200 })(format["name"], `${where}.json_schema.name`)
-    if (nameProblem !== undefined) return nameProblem
+  return responseFormatFieldsCheck(format, `${where}.json_schema`, true)
+}
+
+const responseTextCheck: FieldCheck = (value, where) => {
+  if (!isPlain(value)) return `${where} must be an object`
+  const closed = closedFieldProblem(value, ["format", "verbosity"], where)
+  if (closed !== undefined) return closed
+  if (Object.keys(value).length === 0) return `${where} needs format or verbosity`
+  if (Object.hasOwn(value, "format")) {
+    const format = value["format"]
+    if (!isPlain(format)) return `${where}.format must be an object`
+    const problem = responseFormatFieldsCheck(format, `${where}.format`, false)
+    if (problem !== undefined) return problem
   }
-  if (Object.hasOwn(format, "description")) {
-    const descriptionProblem = stringCheck({ max: 2000 })(format["description"], `${where}.json_schema.description`)
-    if (descriptionProblem !== undefined) return descriptionProblem
-  }
-  if (Object.hasOwn(format, "schema")) {
-    const schemaProblem = plainObjectCheck(format["schema"], `${where}.json_schema.schema`)
-    if (schemaProblem !== undefined) return schemaProblem
-  }
-  if (Object.hasOwn(format, "strict")) {
-    const strictProblem = booleanCheck(format["strict"], `${where}.json_schema.strict`)
-    if (strictProblem !== undefined) return strictProblem
+  if (Object.hasOwn(value, "verbosity")) {
+    const verbosity = stringCheck({ enumValues: ["low", "medium", "high"] })(value["verbosity"], `${where}.verbosity`)
+    if (verbosity !== undefined) return verbosity
   }
   return undefined
 }
@@ -1253,7 +1480,11 @@ const thinkingCheck: FieldCheck = (value, where) => {
 
 const conversationCheck: FieldCheck = (value, where) => {
   if (typeof value === "string") return singleLineCheck(200)(value, where)
-  return plainObjectCheck(value, where)
+  if (!isPlain(value)) return `${where} must be a string or object`
+  const closed = closedFieldProblem(value, ["id"], where)
+  if (closed !== undefined) return closed
+  if (!Object.hasOwn(value, "id")) return `${where}.id is required`
+  return stringCheck({ min: 1, max: 200 })(value["id"], `${where}.id`)
 }
 
 const openRouterSpeechFormats = ["mp3", "opus", "aac", "flac", "wav", "pcm"] as const
@@ -1300,7 +1531,7 @@ const BATCH_BODY_RULES: Readonly<Record<string, Readonly<Record<string, FieldChe
     tool_choice: toolChoiceCheck,
     parallel_tool_calls: booleanCheck,
     reasoning: reasoningCheck,
-    text: plainObjectCheck,
+    text: responseTextCheck,
     truncation: stringCheck({ enumValues: ["auto", "disabled"] }),
     user: singleLineCheck(200),
     metadata: metadataCheck,
@@ -1527,7 +1758,11 @@ const TOOL_RULES: Readonly<Record<string, ToolRule>> = deepFreeze({
       requests: requiredField(() => undefined),
       provider_only: optionalField(providerListCheck(32))
     },
-    check: (args) => batchRequestsCheck(String(args["endpoint"]), args["requests"], "send-batch.requests")
+    check: (args) => {
+      const endpoint = args["endpoint"]
+      if (typeof endpoint !== "string" || !(BATCH_ENDPOINTS as readonly string[]).includes(endpoint)) return undefined
+      return batchRequestsCheck(endpoint, args["requests"], "send-batch.requests")
+    }
   },
   "send-decision": {
     fields: {

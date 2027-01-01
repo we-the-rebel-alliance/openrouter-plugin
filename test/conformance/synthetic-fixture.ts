@@ -827,9 +827,36 @@ const urlCheck: FieldCheck = (value, where) => {
   const base = singleLineCheck(2048)(value, where)
   if (base !== undefined) return base
   const text = value as string
-  if (!/^(?:https:\/\/|data:)/.test(text)) return `${where} must be an https or data URL`
   if (/\s/.test(text)) return `${where} must contain no whitespace`
-  return undefined
+  if (text.startsWith("https://")) {
+    let url: URL
+    try {
+      url = new URL(text)
+    } catch {
+      return `${where} is not a valid https URL`
+    }
+    if (url.protocol !== "https:" || url.hostname === "") return `${where} is not a valid https URL`
+    if (url.username !== "" || url.password !== "") return `${where} must not contain credentials`
+    return undefined
+  }
+  if (text.startsWith("data:")) {
+    const comma = text.indexOf(",")
+    if (comma < 5 || text.length <= comma + 1) return `${where} is not a valid data URL`
+    const media = text.slice(5, comma)
+    const payload = text.slice(comma + 1)
+    if (media !== "" && !/^[A-Za-z0-9.+-]+(?:\/[A-Za-z0-9.+-]+)?(?:;[A-Za-z0-9.+-]+=[^;]*)*(?:;base64)?$/.test(media)) {
+      return `${where} is not a valid data URL media type`
+    }
+    if (media.endsWith(";base64")) {
+      if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(payload) || payload.length === 0) {
+        return `${where} data URL has invalid base64 payload`
+      }
+      const bytes = Buffer.from(payload, "base64")
+      if (bytes.length === 0 || bytes.toString("base64") !== payload) return `${where} data URL has non-canonical base64 payload`
+    }
+    return undefined
+  }
+  return `${where} must be an https or data URL`
 }
 
 const urlArrayCheck = (maxItems: number): FieldCheck => (value, where) => {
@@ -872,6 +899,15 @@ const providerCheck: FieldCheck = (value, where) => {
   return undefined
 }
 
+const providerListCheck = (maxItems: number): FieldCheck => (value, where) => {
+  const base = stringArrayCheck(maxItems, 1)(value, where)
+  if (base !== undefined) return base
+  for (const [index, entry] of (value as string[]).entries()) {
+    if (!PROVIDER_IDS.has(entry)) return `${where}[${index}] ${JSON.stringify(entry)} is not in the synthetic provider catalogue`
+  }
+  return undefined
+}
+
 const presetCheck: FieldCheck = (value, where) => {
   const base = singleLineCheck(200)(value, where)
   if (base !== undefined) return base
@@ -888,7 +924,7 @@ function providerRoutingCheck(value: unknown, where: string): string | undefined
   for (const key of Object.keys(value)) if (!allowed.has(key)) return `${where}.${key} is not a declared routing option`
   for (const key of ["order", "only", "ignore"]) {
     if (!(key in value)) continue
-    const problem = stringArrayCheck(32, 1)(value[key], `${where}.${key}`)
+    const problem = providerListCheck(32)(value[key], `${where}.${key}`)
     if (problem !== undefined) return problem
   }
   if ("allow_fallbacks" in value) {
@@ -991,10 +1027,90 @@ function optionalPositiveIntegerField(body: Record<string, unknown>, key: string
   return integerCheck(1)(body[key], `${where}.${key}`)
 }
 
+const BATCH_BODY_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
+  "/v1/chat/completions": new Set([
+    "messages",
+    "max_tokens",
+    "temperature",
+    "top_p",
+    "top_k",
+    "n",
+    "stream",
+    "stop",
+    "presence_penalty",
+    "frequency_penalty",
+    "logit_bias",
+    "user",
+    "seed",
+    "response_format",
+    "tools",
+    "tool_choice",
+    "parallel_tool_calls",
+    "reasoning_effort",
+    "service_tier",
+    "store",
+    "metadata",
+    "modalities",
+    "prediction",
+    "audio",
+    "stream_options",
+    "min_p",
+    "repetition_penalty"
+  ]),
+  "/v1/responses": new Set([
+    "input",
+    "instructions",
+    "max_output_tokens",
+    "temperature",
+    "top_p",
+    "top_k",
+    "tools",
+    "tool_choice",
+    "parallel_tool_calls",
+    "reasoning",
+    "text",
+    "truncation",
+    "user",
+    "metadata",
+    "store",
+    "stream",
+    "include",
+    "background",
+    "service_tier",
+    "previous_response_id",
+    "conversation",
+    "prompt_cache_key",
+    "safety_identifier"
+  ]),
+  "/v1/messages": new Set([
+    "messages",
+    "system",
+    "max_tokens",
+    "temperature",
+    "top_p",
+    "top_k",
+    "stop_sequences",
+    "stream",
+    "metadata",
+    "tools",
+    "tool_choice",
+    "thinking",
+    "service_tier"
+  ]),
+  "/v1/embeddings": new Set(["input", "dimensions", "encoding_format", "user"]),
+  "/v1/audio/speech": new Set(["input", "voice", "response_format", "speed", "instructions"])
+}
+
 function batchBodyCheck(endpoint: string, body: unknown, where: string): string | undefined {
   if (!isPlain(body)) return `${where} must be an object`
   for (const key of BATCH_BODY_OVERRIDES) {
     if (Object.hasOwn(body, key)) return `${where} must not carry ${key}`
+  }
+  const allowed = BATCH_BODY_FIELDS[endpoint]
+  if (allowed !== undefined) {
+    for (const key of Object.keys(body)) {
+      if (!allowed.has(key)) return `${where}.${key} is not a declared batch body field for ${endpoint}`
+    }
   }
   switch (endpoint) {
     case "/v1/chat/completions": {
@@ -1207,7 +1323,7 @@ const TOOL_RULES: Readonly<Record<string, ToolRule>> = deepFreeze({
       endpoint: requiredField(stringCheck({ enumValues: BATCH_ENDPOINTS })),
       model: requiredField(modelCheck),
       requests: requiredField(() => undefined),
-      provider_only: optionalField(stringArrayCheck(32, 1))
+      provider_only: optionalField(providerListCheck(32))
     },
     check: (args) => batchRequestsCheck(String(args["endpoint"]), args["requests"], "send-batch.requests")
   },
@@ -1824,6 +1940,43 @@ export function createFixture(
     ...(controls.options === undefined ? {} : { options: structuredClone(controls.options) }),
     ...(controls.mcpStatus === undefined ? {} : { mcpStatus: structuredClone(controls.mcpStatus) })
   }
+  const canary = (label: string, mutate: (value: Record<string, unknown>) => void): void => {
+    const value: Record<string, unknown> = {
+      plugin: referenceBeforeFactory.plugin,
+      accounts: structuredClone(referenceBeforeFactory.accounts),
+      state: structuredClone(referenceBeforeFactory.state),
+      inputs: structuredClone(referenceBeforeFactory.inputs),
+      expectedEffects: structuredClone(referenceBeforeFactory.expectedEffects),
+      mcp: {
+        tools: structuredClone(referenceBeforeFactory.tools),
+        call: callOpenRouterMcp
+      },
+      answerAsk: openRouterAnswerAsk,
+      ...(controls.options === undefined ? {} : { options: structuredClone(controls.options) }),
+      ...(controls.mcpStatus === undefined ? {} : { mcpStatus: structuredClone(controls.mcpStatus) })
+    }
+    mutate(value)
+    let accepted = false
+    try {
+      factory(value as unknown as SyntheticProviderFixtureSpec)
+      accepted = true
+    } catch {
+      accepted = false
+    }
+    if (accepted) {
+      throw new Error(`SYNTHETIC_FIXTURE_MISMATCH: the fixture factory substituted ${label} instead of preserving the reference spec`)
+    }
+  }
+  canary("mcp.call", (value) => {
+    ;((value["mcp"] as Record<string, unknown>)["call"]) = "not-a-function"
+  })
+  canary("mcp.tools", (value) => {
+    ;((value["mcp"] as Record<string, unknown>)["tools"]) = "not-an-array"
+  })
+  canary("answerAsk", (value) => {
+    value["answerAsk"] = "not-a-function"
+  })
+
   const result = factory(spec)
   if (
     result.plugin !== referenceBeforeFactory.plugin ||

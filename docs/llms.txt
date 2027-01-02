@@ -1,0 +1,46 @@
+# openrouter-plugin
+
+> OpenRouter's hosted MCP tools for an OpenCode agent: models, pricing, credit, generations, media and feedback.
+
+## Core repository files
+
+- [README.md](https://github.com/we-the-rebel-alliance/openrouter-plugin/blob/master/README.md): Contract, features, install tag, quick start and development commands.
+- [AGENTS.md](https://github.com/we-the-rebel-alliance/openrouter-plugin/blob/master/AGENTS.md): Repository layout, commands and rules for coding agents.
+- [CONTRIBUTING.md](https://github.com/we-the-rebel-alliance/openrouter-plugin/blob/master/CONTRIBUTING.md): Contribution workflow and local checks.
+- [CHANGELOG.md](https://github.com/we-the-rebel-alliance/openrouter-plugin/blob/master/CHANGELOG.md): Release history.
+- [LICENSE](https://github.com/we-the-rebel-alliance/openrouter-plugin/blob/master/LICENSE): MIT licence.
+- [NOTICE](https://github.com/we-the-rebel-alliance/openrouter-plugin/blob/master/NOTICE): Third-party notices.
+- [skills/openrouter/SKILL.md](https://github.com/we-the-rebel-alliance/openrouter-plugin/blob/master/skills/openrouter/SKILL.md): Agent instructions for OpenRouter models, credit and tools.
+- [skills/openrouter-evaluate/SKILL.md](https://github.com/we-the-rebel-alliance/openrouter-plugin/blob/master/skills/openrouter-evaluate/SKILL.md): Agent instructions for bounded model evaluation.
+- [skills/openrouter-images/SKILL.md](https://github.com/we-the-rebel-alliance/openrouter-plugin/blob/master/skills/openrouter-images/SKILL.md): Agent instructions for image, speech, video and transcription tools.
+- [skills/openrouter-troubleshoot/SKILL.md](https://github.com/we-the-rebel-alliance/openrouter-plugin/blob/master/skills/openrouter-troubleshoot/SKILL.md): Agent instructions for diagnosing OpenRouter connection and tool failures.
+
+## Getting started
+
+- [Overview](./): Documentation home and where to start.
+- [Installation](getting-started/installation/): Add the plugin to OpenCode and restart it.
+- [Quick start](getting-started/quickstart/): Sign in, read the status and call the first tool.
+- [Configuration](configuration/): The options and their defaults.
+
+## Guides
+
+- [Accounts](accounts/): Several OpenRouter accounts at once, one MCP server and one sign-in per alias.
+- [Spending](guides/spending/): The seven paid tools, previews, commits, request bounds, unresolved pricing and provider-side controls.
+- [Automations](automations/): Refresh dashboards and read the six free snapshot sources.
+- [Troubleshooting](guides/troubleshooting/): Diagnose sign-in, account, plan and provider failures.
+
+## Reference
+
+- [Contract](reference/contract/): What the repository is for, where it ends and how it reaches people.
+- [Capabilities](capabilities/): Every method, source, action and bus event the manifest declares.
+- [Errors](reference/errors/): Every error code, what happened and the next step.
+- [Security](reference/security/): What leaves the machine, credentials, key metadata and access rules.
+- [Inter attribution](fonts/inter/ATTRIBUTION/): Self-hosted Inter font attribution.
+- [OpenMono attribution](fonts/openmono/ATTRIBUTION/): Self-hosted OpenMono font attribution.
+
+## Development
+
+- [Architecture](development/architecture/): Layers, the call path, handlers and skills.
+- [Testing](development/testing/): How the Node test, fixture, host and pack suites run.
+- [CI](development/ci/): The runners, pinned actions and jobs that gate a pull request.
+- [Release](development/release/): Tags, packed artefacts and release checks.

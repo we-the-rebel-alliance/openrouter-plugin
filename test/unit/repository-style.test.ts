@@ -1,4 +1,4 @@
-// The repository style, held in the repository itself: the README's sections, the MkDocs site with its docs job, and
+// The repository style, held in the repository itself: the README's sections, the MkDocs site, and
 // no legacy word in the prose a reader meets (principles' how-we-work/repository-style.md). The organisation's
 // repository checker applies the same rules over the GitHub API; this test catches a regression before a push.
 //
@@ -303,9 +303,14 @@ test("the reusable plugin CI runs the code gate, the docs, actionlint and the 2.
 test("the repository check runs the organisation's standard for a plugin", () => {
   const repoCheck = workflow(".github/workflows/ci.yml").jobs?.["repo-check"]
   assert.ok(repoCheck, "ci.yml has no repo-check job")
-  assert.equal(repoCheck?.uses, reusable("reusable-repository-check.yml"))
-  assert.equal(repoCheck?.with?.runner, "boxd-public")
-  assert.equal(repoCheck?.with?.kind, "plugin")
+  assert.equal(repoCheck?.uses, "we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1")
+  assert.deepEqual(repoCheck?.with, {
+    runner: "boxd-public",
+    kind: "plugin",
+    scripts_ref: "1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1",
+    check_site_assets: true,
+    check_llms: true,
+  })
 })
 
 test("the pack test stays a job of its own, because the reusable check does not run it", () => {
@@ -315,12 +320,9 @@ test("the pack test stays a job of its own, because the reusable check does not 
   assert.ok(pack?.steps?.some((step) => step.run === "npm run test:pack"), "the pack job does not run the pack test")
 })
 
-test("the docs job builds the site and proves it carries its faces and asks no font host", () => {
+test("no standalone docs job duplicates the reusable plugin CI's docs build and face check", () => {
   const docs = workflow(".github/workflows/ci.yml").jobs?.docs
-  assert.ok(docs, "ci.yml has no docs job")
-  assert.equal(docs?.["runs-on"], "boxd-public")
-  assert.ok(docs?.steps?.some((step) => step.run?.includes("mkdocs build --strict")), "the docs job does not build the site")
-  assert.ok(docs?.steps?.some((step) => step.run?.includes("--md-code-font")), "the docs job does not check the faces")
+  assert.equal(docs, undefined, "ci.yml duplicates the docs job the reusable plugin CI runs")
 })
 
 test("the brand job runs the guard and its self-test", () => {
@@ -370,7 +372,7 @@ test("the required check is named ci, and it fails when a job above it does", ()
   const needs = [ci?.needs ?? []].flat()
   assert.ok(needs.includes("plugin"), "the ci job does not need the reusable plugin CI")
   assert.ok(needs.includes("pack"), "the ci job does not need the pack job")
-  assert.ok(needs.includes("docs"), "the ci job does not need the docs job")
+  assert.ok(!needs.includes("docs"), "the ci job needs a redundant docs job")
   assert.ok(needs.includes("brand"), "the ci job does not need the brand job")
   assert.ok(needs.includes("repo-check"), "the ci job does not need the repository check")
   assert.match(ci?.if ?? "", /always\(\)/u, "the ci job does not run when a job above it failed")

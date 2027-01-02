@@ -9,13 +9,15 @@ fork waits for approval before it runs there.
 |---|---|
 | `plugin` | calls `reusable-plugin-ci.yml` from `we-the-rebel-alliance/.github` at `master`, with `opencode-version: "2.6.7"`: the code gate, the docs build, actionlint and an OpenCode install smoke test |
 | `pack` | `npm ci --ignore-scripts`, `npm run bundle`, then the pack test, the one step of `npm run check` the reusable check does not run |
-| `docs` | builds the site with `mkdocs build --strict`, then proves it carries the OpenMono faces and asks no font host |
 | `brand` | runs `scripts/check-brand.mjs --self-test`, then the guard over every tracked and untracked file |
-| `repo-check` | calls `reusable-repository-check.yml` at `master` with `kind: plugin`: the organisation's repository standard |
+| `repo-check` | calls `reusable-repository-check-v2.yml` pinned to `1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1`, with `scripts_ref` at the same commit, `kind: plugin`, `check_site_assets: true` and `check_llms: true`: the organisation's repository standard, the built-site asset scan and the non-empty `llms.txt` check |
 | `ci` | passes only when every job above passed |
 
+The reusable plugin CI's `docs` job builds the site strictly and checks its faces and font hosts, so `ci.yml` keeps no
+standalone `docs` job.
+
 `ci` is the one check the branch rule requires. It carries `if: always()` and fails when any job in its `needs` did not
-succeed, so a red `plugin`, `pack`, `docs`, `brand` or `repo-check` job fails the required check. The workflow also runs
+succeed, so a red `plugin`, `pack`, `brand` or `repo-check` job fails the required check. The workflow also runs
 on `merge_group`, so a merge queue waits for the same gate, and its concurrency group cancels a superseded pull request
 run but never a push to `master`.
 
